@@ -1,0 +1,54 @@
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
+import { SFX, CRIES } from '../data/sounds'
+
+const VOLUME = { sfx: 0.5, cry: 0.45 }
+const players = {}
+let enabled = true
+
+// Mix with other audio (music apps) and keep playing when the ringer switch is off,
+// since the sounds are part of the reward loop. The in-app toggle mutes everything.
+export async function initAudio() {
+  try {
+    await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' })
+  } catch (error) {
+    console.warn('PokeFocus: audio mode not set', error)
+  }
+  for (const [name, src] of Object.entries(SFX)) players[name] = makePlayer(src, VOLUME.sfx)
+}
+
+function makePlayer(src, volume) {
+  const p = createAudioPlayer(src)
+  p.volume = volume
+  return p
+}
+
+function replay(player) {
+  if (!enabled || !player) return
+  try {
+    player.seekTo(0)
+    player.play()
+  } catch (error) {
+    console.warn('PokeFocus: sound failed', error)
+  }
+}
+
+export const setSoundEnabled = (on) => {
+  enabled = on
+}
+
+export const playSfx = (name) => replay(players[name])
+
+export function stopSfx(name) {
+  try {
+    players[name]?.pause()
+  } catch {
+    /* already stopped */
+  }
+}
+
+// Cries load on first use and stay cached.
+export function playCry(id) {
+  if (!CRIES[id]) return
+  players[`cry-${id}`] ??= makePlayer(CRIES[id], VOLUME.cry)
+  replay(players[`cry-${id}`])
+}

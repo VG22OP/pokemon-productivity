@@ -1,0 +1,58 @@
+import { useEffect, useRef } from 'react'
+import { Animated, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useUi, dismissToast } from '../store/ui'
+import { useTheme } from '../theme/ThemeContext'
+import { motion, radius } from '../theme/tokens'
+import { AppText } from './ui/AppText'
+
+// Ink pill with a pixel label. Enter 300ms ease-out, hold, exit 150ms ease-in.
+function Toast({ toast }) {
+  const { c, h } = useTheme()
+  const v = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: 300, easing: motion.ease.out, useNativeDriver: true }),
+      Animated.timing(v, { toValue: 0, duration: 150, delay: 1500, easing: motion.ease.in, useNativeDriver: true }),
+    ]).start(() => dismissToast(toast.id))
+  }, [toast.id, v])
+
+  return (
+    <Animated.View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={{
+        opacity: v,
+        transform: [
+          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) },
+          { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+        ],
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        height: 34,
+        paddingHorizontal: 14,
+        borderRadius: radius.pill,
+        backgroundColor: c.inverse,
+      }}
+    >
+      <View style={{ width: 6, height: 6, borderRadius: 1, backgroundColor: h.accent }} />
+      <AppText role="hudLarge" tone="onInverse">
+        {toast.text}
+      </AppText>
+    </Animated.View>
+  )
+}
+
+export function ToastHost() {
+  const insets = useSafeAreaInsets()
+  const { toasts } = useUi()
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, left: 0, right: 0, alignItems: 'center', gap: 6, zIndex: 40 }}>
+      {toasts.map((t) => (
+        <Toast key={t.id} toast={t} />
+      ))}
+    </View>
+  )
+}
