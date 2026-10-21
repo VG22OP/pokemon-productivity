@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { PressableScale } from './PressableScale'
 import { AppText } from './AppText'
@@ -6,7 +6,8 @@ import { useTheme } from '../../theme/ThemeContext'
 import { radius } from '../../theme/tokens'
 
 // Full-pill controls. variant: primary (habitat accent) | secondary (paper) | quiet (text only) | danger
-export function Button({ title, icon, onPress, variant = 'primary', disabled, size = 'default', containerStyle, feedback = 'tap' }) {
+// loading: shows a spinner in place of the icon and blocks presses (label stays, so width doesn't jump).
+export function Button({ title, icon, onPress, variant = 'primary', disabled, loading, size = 'default', containerStyle, feedback = 'tap' }) {
   const { c, h } = useTheme()
   const look = {
     primary: { bg: h.accent, border: 'transparent', text: '#FFFFFF' },
@@ -17,7 +18,14 @@ export function Button({ title, icon, onPress, variant = 'primary', disabled, si
   const height = size === 'large' ? 56 : 46
 
   return (
-    <PressableScale onPress={onPress} disabled={disabled} label={title} containerStyle={containerStyle} feedback={feedback}>
+    <PressableScale
+      onPress={loading ? undefined : onPress}
+      disabled={disabled}
+      label={title}
+      containerStyle={containerStyle}
+      feedback={loading ? null : feedback}
+      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+    >
       <View
         style={{
           height,
@@ -32,33 +40,10 @@ export function Button({ title, icon, onPress, variant = 'primary', disabled, si
           gap: 8,
         }}
       >
-        {icon && <Ionicons name={icon} size={size === 'large' ? 20 : 18} color={look.text} />}
+        {loading ? <ActivityIndicator size="small" color={look.text} /> : icon && <Ionicons name={icon} size={size === 'large' ? 20 : 18} color={look.text} />}
         <AppText role="bodyStrong" fit style={{ color: look.text, fontSize: size === 'large' ? 16 : 15, flexShrink: 1 }}>
           {title}
         </AppText>
-      </View>
-    </PressableScale>
-  )
-}
-
-// Circular icon-only control (48px), e.g. reset next to the main action.
-export function IconButton({ icon, label, onPress, disabled }) {
-  const { c } = useTheme()
-  return (
-    <PressableScale onPress={onPress} disabled={disabled} label={label}>
-      <View
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: radius.pill,
-          backgroundColor: c.surface,
-          borderWidth: 1,
-          borderColor: c.lineStrong,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons name={icon} size={20} color={c.ink} />
       </View>
     </PressableScale>
   )

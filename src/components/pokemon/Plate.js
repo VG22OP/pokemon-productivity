@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, View } from 'react-native'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useTheme } from '../../theme/ThemeContext'
@@ -6,92 +6,63 @@ import { motion } from '../../theme/tokens'
 import { dexNumber } from '../../data/sprites'
 import { feedback } from '../../services/feedback'
 import { AppText } from '../ui/AppText'
-import { Sparkles } from '../ui/Sparkles'
-import { PokemonSprite } from './PokemonSprite'
-import { AttackEffect } from './AttackEffect'
+import { PokemonSprite, spriteSize } from './PokemonSprite'
+import { TapBurst, tapReaction, tapHops } from './TapBurst'
 
-const ART_SCALE = [0.6, 0.68, 0.76] // artwork grows with each evolution
-
-const loop = (value, duration) =>
-  Animated.loop(
-    Animated.sequence([
-      Animated.timing(value, { toValue: 1, duration, easing: motion.ease.inOut, useNativeDriver: true }),
-      Animated.timing(value, { toValue: 0, duration, easing: motion.ease.inOut, useNativeDriver: true }),
-    ]),
-  )
-
-// The field-guide plate: official artwork centred on one flat disc of type colour.
-// Idle motion runs on three unrelated clocks (disc 5s, float 3.2s, breath 2.4s).
-// Tap: the Pokémon cries and hops. levelKey: sparkle burst + a little jump.
-export function Plate({ line, stage, size = 280, annotate = true, attackKey, levelKey, interactive = true }) {
+// A Pokémon standing on one flat disc of type colour (used by the partner chooser).
+// The sprite's feet sit on a fixed ground point, so every species is centred the same way.
+// The disc breathes slowly; the model supplies its own idle animation. Tap: cry + hop.
+// silhouette: show a locked partner as a flat shadow (no cry on tap).
+export function Plate({ line, stage, size = 280, silhouette }) {
   const { c, habitatOf } = useTheme()
   const h = habitatOf(line.type)
   const reduced = useReducedMotion()
+  const id = line.ids[stage]
   const disc = useRef(new Animated.Value(0)).current
-  const float = useRef(new Animated.Value(0)).current
-  const breath = useRef(new Animated.Value(0)).current
   const hop = useRef(new Animated.Value(0)).current
-  const lastAttack = useRef(attackKey)
-  const lastLevel = useRef(levelKey)
-  const [attacking, setAttacking] = useState(false)
-  const [burst, setBurst] = useState(0)
+  const react = useRef(new Animated.Value(1)).current
+  const [tapKey, setTapKey] = useState(0)
+  const discSize = size * 0.84
+  const fit = size * 0.62
+  const sprite = spriteSize(id, fit, undefined, true)
+  const feet = size * 0.74 // ground point from the top
 
   useEffect(() => {
     if (reduced) return
-    const loops = [loop(disc, 2500), loop(float, 1600), loop(breath, 1200)]
-    loops.forEach((l) => l.start())
-    return () => loops.forEach((l) => l.stop())
-  }, [reduced, disc, float, breath])
-
-  const jump = useCallback(
-    (height = 1) =>
+    const l = Animated.loop(
       Animated.sequence([
-        Animated.timing(hop, { toValue: height, duration: 150, easing: motion.ease.out, useNativeDriver: true }),
-        Animated.timing(hop, { toValue: 0, duration: 320, easing: motion.ease.spring, useNativeDriver: true }),
-      ]).start(),
-    [hop],
-  )
+        Animated.timing(disc, { toValue: 1, duration: 2500, easing: motion.ease.inOut, useNativeDriver: true }),
+        Animated.timing(disc, { toValue: 0, duration: 2500, easing: motion.ease.inOut, useNativeDriver: true }),
+      ]),
+    )
+    l.start()
+    return () => l.stop()
+  }, [reduced, disc])
 
-  useEffect(() => {
-    if (attackKey !== undefined && attackKey !== lastAttack.current) {
-      lastAttack.current = attackKey
-      setAttacking(true)
-    }
-  }, [attackKey])
-
-  useEffect(() => {
-    if (levelKey !== undefined && levelKey !== lastLevel.current) {
-      lastLevel.current = levelKey
-      setBurst((b) => b + 1)
-      jump(1.2)
-    }
-  }, [levelKey, jump])
-
-  const onDone = useCallback(() => setAttacking(false), [])
-
+  // Tap: cry plus the type's particle burst and body reaction. Locked silhouettes only knock.
   const onTap = () => {
-    feedback.cry(line.ids[stage])
-    jump()
+    if (silhouette) {
+      feedback.locked()
+      return
+    }
+    feedback.poke(line.type, id)
+    setTapKey((k) => k + 1)
+    react.setValue(0)
+    Animated.timing(react, { toValue: 1, duration: 520, easing: motion.ease.out, useNativeDriver: true }).start()
+    if (tapHops(line.type)) {
+      Animated.sequence([
+        Animated.timing(hop, { toValue: 1, duration: 150, easing: motion.ease.out, useNativeDriver: true }),
+        Animated.timing(hop, { toValue: 0, duration: 320, easing: motion.ease.spring, useNativeDriver: true }),
+      ]).start()
+    }
   }
 
-  const discSize = size * 0.84
-  const art = size * ART_SCALE[stage]
-  const lift = Animated.add(
-    float.interpolate({ inputRange: [0, 1], outputRange: [0, -7] }),
-    hop.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }),
-  )
-
   return (
-    <Pressable
-      onPress={interactive ? onTap : undefined}
-      disabled={!interactive}
-      accessibilityRole="button"
-      accessibilityLabel={`${line.names[stage]}. Tap to hear its cry.`}
-      style={{ height: size, width: '100%', alignItems: 'center', justifyContent: 'center' }}
-    >
+    <View style={{ width: size, height: size, alignItems: 'center' }}>
       <Animated.View
         style={{
           position: 'absolute',
+          top: (size - discSize) / 2,
           width: discSize,
           height: discSize,
           borderRadius: discSize / 2,
@@ -99,45 +70,27 @@ export function Plate({ line, stage, size = 280, annotate = true, attackKey, lev
           transform: [{ scale: disc.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1.015] }) }],
         }}
       />
-
-      {/* contact shadow under the feet; it shrinks as the body floats up */}
-      <Animated.View
-        style={{
-          position: 'absolute',
-          top: size / 2 + art * 0.42,
-          width: art * 0.46,
-          height: 10,
-          borderRadius: 5,
-          backgroundColor: c.ink,
-          opacity: 0.08,
-          transform: [{ scaleX: float.interpolate({ inputRange: [0, 1], outputRange: [1, 0.86] }) }],
-        }}
-      />
-
-      <Animated.View
-        style={{
-          width: art,
-          height: art,
-          transformOrigin: 'bottom',
-          transform: [{ translateY: lift }, { scaleY: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.018] }) }],
-        }}
+      <Pressable
+        onPress={onTap}
+        accessibilityRole="button"
+        accessibilityLabel={`${line.names[stage]}. Tap to hear its cry.`}
+        style={{ position: 'absolute', top: feet - sprite.height }}
       >
-        <PokemonSprite id={line.ids[stage]} size={art} />
-      </Animated.View>
-
-      {annotate && (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText role="hud" tone="ink3">
-            {dexNumber(line.ids[stage])}
-          </AppText>
-          <AppText role="hud" style={{ color: h.accentInk }}>
-            {line.type}
-          </AppText>
-        </View>
-      )}
-
-      {burst > 0 && <Sparkles key={burst} playKey={burst} count={12} radius={discSize * 0.5} color={h.accent} />}
-      {attacking && <AttackEffect line={line} stage={stage} onDone={onDone} />}
-    </Pressable>
+        <Animated.View style={{ transform: [{ translateY: hop.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) }] }}>
+          <Animated.View style={[{ transformOrigin: 'bottom' }, tapReaction(line.type, react)]}>
+            <PokemonSprite id={id} fit={fit} grow centered="x" tint={silhouette ? c.ink3 : undefined} style={silhouette ? { opacity: 0.5 } : null} />
+          </Animated.View>
+        </Animated.View>
+        {tapKey > 0 && <TapBurst type={line.type} playKey={tapKey} width={sprite.width} height={sprite.height} />}
+      </Pressable>
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <AppText role="hud" tone="ink3">
+          {dexNumber(id)}
+        </AppText>
+        <AppText role="hud" style={{ color: h.accentInk }}>
+          {line.type}
+        </AppText>
+      </View>
+    </View>
   )
 }

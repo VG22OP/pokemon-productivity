@@ -6,7 +6,9 @@ import { useTheme } from '../theme/ThemeContext'
 import { motion, radius } from '../theme/tokens'
 import { AppText } from './ui/AppText'
 
-// Ink pill with a pixel label. Enter 300ms ease-out, hold, exit 150ms ease-in.
+const TAB_BAR_HEIGHT = 60
+
+// Ink pill with a pixel label. Rises in 300ms ease-out, holds, sinks out 150ms ease-in.
 function Toast({ toast }) {
   const { c, h } = useTheme()
   const v = useRef(new Animated.Value(0)).current
@@ -25,7 +27,7 @@ function Toast({ toast }) {
       style={{
         opacity: v,
         transform: [
-          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) },
+          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
           { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
         ],
         flexDirection: 'row',
@@ -49,7 +51,11 @@ export function ToastHost() {
   const insets = useSafeAreaInsets()
   const { toasts } = useUi()
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, left: 0, right: 0, alignItems: 'center', gap: 6, zIndex: 40 }}>
+    // sits just above the tab bar; newest toast is nearest the thumb
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', bottom: insets.bottom + TAB_BAR_HEIGHT + 12, left: 0, right: 0, alignItems: 'center', gap: 6, zIndex: 40 }}
+    >
       {toasts.map((t) => (
         <Toast key={t.id} toast={t} />
       ))}

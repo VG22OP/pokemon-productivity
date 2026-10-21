@@ -1,30 +1,33 @@
-import { LayoutAnimation, View } from 'react-native'
-import { useGameState, addTask, toggleTask, removeTask } from '../store/game'
-import { usePokemon } from '../hooks/usePokemon'
-import { XP_TASK } from '../data/pokemon'
+import { useMemo } from 'react'
+import { View } from 'react-native'
+import { useGame, addTask, toggleTask, removeTask } from '../store/game'
+import { XP_TASK, getLine, levelFor, stageFor } from '../data/pokemon'
 import { useTheme } from '../theme/ThemeContext'
 import { AppText } from '../components/ui/AppText'
-import { SectionLabel } from '../components/ui/Chip'
+import { SectionLabel } from '../components/ui/SectionLabel'
 import { Reveal } from '../components/ui/Reveal'
 import { Screen } from '../components/ui/Screen'
 import { PokeballIcon } from '../components/ui/PokeballIcon'
 import { TaskInput } from '../components/tasks/TaskInput'
 import { TaskRow } from '../components/tasks/TaskRow'
 
-const smooth = () => LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'))
+// Narrow subscriptions: this screen re-renders when the task list changes, not on every
+// EXP, streak or timer update elsewhere in the store.
+const selectTasks = (s) => s.tasks
+const selectPartnerName = (s) => {
+  if (!s.partner) return ''
+  const line = getLine(s.partner.region, s.partner.index)
+  return line.names[stageFor(levelFor(s.partner.xp), line)]
+}
 
 function TaskList({ label, tasks }) {
   if (!tasks.length) return null
-  const act = (fn) => () => {
-    smooth()
-    fn()
-  }
   return (
     <View style={{ gap: 4 }}>
       <SectionLabel right={String(tasks.length)}>{label}</SectionLabel>
       <View>
         {tasks.map((t, i) => (
-          <TaskRow key={t.id} task={t} last={i === tasks.length - 1} onToggle={act(() => toggleTask(t.id))} onRemove={act(() => removeTask(t.id))} />
+          <TaskRow key={t.id} task={t} last={i === tasks.length - 1} onToggle={toggleTask} onRemove={removeTask} />
         ))}
       </View>
     </View>
@@ -41,7 +44,7 @@ function EmptyState({ name }) {
       <View style={{ alignItems: 'center', gap: 6, maxWidth: 280 }}>
         <AppText role="heading">Nothing on your list</AppText>
         <AppText tone="ink2" style={{ textAlign: 'center' }}>
-          Add a chapter, a mock test or a revision block. {name} gains {XP_TASK} EXP for each one you finish.
+          Add what you want to get done today. {name} gains {XP_TASK} EXP for each one you finish.
         </AppText>
       </View>
     </View>
@@ -49,24 +52,15 @@ function EmptyState({ name }) {
 }
 
 export function TasksScreen() {
-  const { tasks } = useGameState()
-  const { name } = usePokemon()
-  const open = tasks.filter((t) => !t.done)
-  const done = tasks.filter((t) => t.done)
+  const tasks = useGame(selectTasks)
+  const name = useGame(selectPartnerName)
+  const open = useMemo(() => tasks.filter((t) => !t.done), [tasks])
+  const done = useMemo(() => tasks.filter((t) => t.done), [tasks])
 
   return (
-    <Screen
-      title="Tasks"
-      subtitle={open.length ? `${open.length} to go · ${XP_TASK} EXP each` : `${XP_TASK} EXP for every task you finish`}
-      keyboard
-    >
+    <Screen title="Tasks" subtitle={open.length ? `${open.length} to go · ${XP_TASK} EXP each` : `${XP_TASK} EXP for every task you finish`} keyboard>
       <Reveal index={1}>
-        <TaskInput
-          onAdd={(text, subject) => {
-            smooth()
-            addTask(text, subject)
-          }}
-        />
+        <TaskInput onAdd={addTask} />
       </Reveal>
 
       {tasks.length === 0 ? (
@@ -74,10 +68,10 @@ export function TasksScreen() {
           <EmptyState name={name} />
         </Reveal>
       ) : (
-        <Reveal index={2} style={{ gap: 24 }}>
+        <View style={{ gap: 24 }}>
           <TaskList label="To do" tasks={open} />
           <TaskList label="Done" tasks={done} />
-        </Reveal>
+        </View>
       )}
     </Screen>
   )

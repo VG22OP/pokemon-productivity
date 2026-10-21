@@ -25,7 +25,7 @@ function Pip({ filled }) {
   )
 }
 
-export function DailyQuest({ sessions, claimed }) {
+export function DailyQuest({ sessions, claimed, compact }) {
   const { c, h } = useTheme()
   const [burst, setBurst] = useState(0)
   const wasClaimed = useRef(claimed)
@@ -38,13 +38,13 @@ export function DailyQuest({ sessions, claimed }) {
   const done = Math.min(sessions, DAILY_GOAL)
   return (
     <View
-      accessibilityLabel={`Daily quest: ${done} of ${DAILY_GOAL} focus sessions`}
+      accessibilityLabel={`Daily goal: ${done} of ${DAILY_GOAL} focus sessions`}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
         paddingHorizontal: 16,
-        height: 64,
+        height: compact ? 54 : 64,
         borderRadius: radius.tile,
         backgroundColor: claimed ? h.soft : c.surface,
         borderWidth: StyleSheet.hairlineWidth,
@@ -53,10 +53,10 @@ export function DailyQuest({ sessions, claimed }) {
     >
       <View style={{ flex: 1, gap: 2 }}>
         <AppText role="hud" tone={claimed ? 'accent' : 'ink3'}>
-          Daily quest
+          Daily goal
         </AppText>
         <AppText role="label" fit>
-          {claimed ? `Complete · +${XP_QUEST} EXP earned` : `${done} of ${DAILY_GOAL} focus sessions · +${XP_QUEST} EXP`}
+          {claimed ? `Done for today · +${XP_QUEST} EXP` : `${done} of ${DAILY_GOAL} sessions · +${XP_QUEST} EXP`}
         </AppText>
       </View>
       <View style={{ flexDirection: 'row', gap: 6 }}>

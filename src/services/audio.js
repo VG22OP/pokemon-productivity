@@ -1,7 +1,8 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 import { SFX, CRIES } from '../data/sounds'
 
-const VOLUME = { sfx: 0.5, cry: 0.45 }
+// Kept soft on purpose: cries and tap sounds play a lot, so they sit well under full volume.
+const VOLUME = { sfx: 0.35, tap: 0.28, cry: 0.25 }
 const players = {}
 let enabled = true
 
@@ -13,7 +14,7 @@ export async function initAudio() {
   } catch (error) {
     console.warn('PokeFocus: audio mode not set', error)
   }
-  for (const [name, src] of Object.entries(SFX)) players[name] = makePlayer(src, VOLUME.sfx)
+  for (const [name, src] of Object.entries(SFX)) players[name] = makePlayer(src, name.startsWith('tap-') ? VOLUME.tap : VOLUME.sfx)
 }
 
 function makePlayer(src, volume) {

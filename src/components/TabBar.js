@@ -7,17 +7,19 @@ import { PokeballIcon } from './ui/PokeballIcon'
 import { AppText } from './ui/AppText'
 import { useTheme } from '../theme/ThemeContext'
 import { motion } from '../theme/tokens'
+import { useAccount } from '../store/account'
 
 export const TABS = [
   { key: 'focus', label: 'Focus', icon: 'timer-outline' },
   { key: 'tasks', label: 'Tasks', icon: 'list-outline' },
   { key: 'dex', label: 'Pokédex', icon: null },
-  { key: 'trainer', label: 'Trainer', icon: 'ribbon-outline' },
+  { key: 'ranks', label: 'Ranks', icon: 'trophy-outline' },
+  { key: 'profile', label: 'Profile', icon: 'person-circle-outline' },
 ]
 
 // Active tab: ink icon and label plus a short accent rule above. The rule grows in
 // (scaleX, 260ms) while the icon pops (spring, 400ms), two clocks for one change.
-function Tab({ tab, active, onPress }) {
+function Tab({ tab, active, onPress, dot }) {
   const { c, h } = useTheme()
   const rule = useRef(new Animated.Value(active ? 1 : 0)).current
   const pop = useRef(new Animated.Value(1)).current
@@ -37,6 +39,7 @@ function Tab({ tab, active, onPress }) {
         <Animated.View style={{ position: 'absolute', top: 0, width: 20, height: 2, borderRadius: 1, backgroundColor: h.accent, transform: [{ scaleX: rule }] }} />
         <Animated.View style={{ transform: [{ scale: pop }] }}>
           {tab.icon ? <Ionicons name={tab.icon} size={22} color={color} /> : <PokeballIcon size={22} color={color} />}
+          {dot ? <View style={{ position: 'absolute', top: -1, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: h.accent, borderWidth: 2, borderColor: c.bg }} /> : null}
         </Animated.View>
         <AppText role="caption" fit style={{ color, fontFamily: active ? 'Manrope_700Bold' : 'Manrope_500Medium' }}>
           {tab.label}
@@ -46,9 +49,13 @@ function Tab({ tab, active, onPress }) {
   )
 }
 
+// pending friend requests show as a dot on Ranks
+const selectIncoming = (s) => s.incoming
+
 export function TabBar({ value, onChange }) {
   const insets = useSafeAreaInsets()
   const { c } = useTheme()
+  const incoming = useAccount(selectIncoming)
   return (
     <View
       accessibilityRole="tablist"
@@ -62,7 +69,7 @@ export function TabBar({ value, onChange }) {
       }}
     >
       {TABS.map((t) => (
-        <Tab key={t.key} tab={t} active={t.key === value} onPress={() => onChange(t.key)} />
+        <Tab key={t.key} tab={t} active={t.key === value} onPress={() => onChange(t.key)} dot={t.key === 'ranks' && incoming > 0} />
       ))}
     </View>
   )

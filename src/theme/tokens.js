@@ -98,6 +98,19 @@ export const habitats = {
     light: { accent: '#E0622C', accentInk: '#A8431A', soft: 'rgba(224, 98, 44, 0.10)', disc: '#F8E0D2', fx: ['#E0622C', '#F5A04A', '#FFE3A8'] },
     dark: { accent: '#F07A45', accentInk: '#F7B596', soft: 'rgba(240, 122, 69, 0.14)', disc: '#2A1A14', fx: ['#F07A45', '#F5A04A', '#FFD58A'] },
   },
+  electric: {
+    // chart: the accent fails 3:1 on paper, so data marks use the darker ink (validated)
+    light: { accent: '#C99200', accentInk: '#7F5C00', chart: '#7F5C00', soft: 'rgba(201, 146, 0, 0.12)', disc: '#F7EDC6', fx: ['#F2C200', '#FFE066', '#FFFFFF'] },
+    dark: { accent: '#E8B820', accentInk: '#F5D879', soft: 'rgba(232, 184, 32, 0.14)', disc: '#2A2412', fx: ['#F2C200', '#FFE066', '#FFFBE0'] },
+  },
+  ghost: {
+    light: { accent: '#7A52B8', accentInk: '#58368F', soft: 'rgba(122, 82, 184, 0.12)', disc: '#E9E0F5', fx: ['#7A52B8', '#B08BE6', '#EFE4FF'] },
+    dark: { accent: '#A27BE0', accentInk: '#CDB4F5', soft: 'rgba(162, 123, 224, 0.16)', disc: '#211A2C', fx: ['#A27BE0', '#6E45B0', '#E6D7FF'] },
+  },
+  rock: {
+    light: { accent: '#7D6E5B', accentInk: '#584C3E', soft: 'rgba(125, 110, 91, 0.12)', disc: '#EAE4DA', fx: ['#8C7B66', '#B5A48C', '#E2D8C6'] },
+    dark: { accent: '#A8977F', accentInk: '#D2C4AE', soft: 'rgba(168, 151, 127, 0.14)', disc: '#221F1A', fx: ['#A8977F', '#7D6E5B', '#D9CDB8'] },
+  },
 }
 
 // Two-layer shadow: tight contact edge + soft ambient, single top-down light.

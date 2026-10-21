@@ -1,0 +1,60 @@
+import { API_URL } from '../config'
+import { getToken } from './auth'
+
+export class ApiError extends Error {
+  constructor(status, code, message, data = null) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.data = data // full response body, e.g. the newer save on a 409
+  }
+}
+
+// Calls the PokeFocus Function. Authenticated calls carry the Neon Auth JWT; on a 401 the
+// token is re-minted once (it may have just expired) before giving up.
+async function request(path, { method = 'GET', body, auth = true } = {}, retried = false) {
+  const headers = { 'Content-Type': 'application/json' }
+  if (auth) headers.Authorization = `Bearer ${await getToken({ force: retried })}`
+  let res
+  try {
+    res = await fetch(`${API_URL}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
+  } catch {
+    throw new ApiError(0, 'network', 'Can’t reach the server. Check your connection.')
+  }
+  if (res.status === 401 && auth && !retried) return request(path, { method, body, auth }, true)
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? 'Something went wrong. Please try again.', data)
+  return data
+}
+
+export const api = {
+  me: () => request('/me'),
+  updateMe: (patch) => request('/me', { method: 'PUT', body: patch }),
+  usernameAvailable: (name) => request(`/usernames/${encodeURIComponent(name)}`, { auth: false }),
+  uploadSessions: (sessions) => request('/sessions', { method: 'POST', body: { sessions } }),
+  leaderboard: ({ signedIn, scope = 'global', offset = 0, limit = 20 }) =>
+    request(`/leaderboard?scope=${scope}&offset=${offset}&limit=${limit}`, { auth: signedIn }),
+
+  // friends — other trainers are always addressed by username
+  friends: () => request('/friends'),
+  requestFriend: (username) => request('/friends/requests', { method: 'POST', body: { username } }),
+  acceptFriend: (username) => request(`/friends/requests/${encodeURIComponent(username)}/accept`, { method: 'POST' }),
+  removeFriend: (username) => request(`/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
+  invite: () => request('/friends/invite'),
+  connect: (invite) => request('/friends/connect', { method: 'POST', body: invite }),
+
+  // cloud save
+  getSave: () => request('/save'),
+  putSave: (data, baseRev) => request('/save', { method: 'PUT', body: { data, baseRev } }),
+}
+
+// QR payload: pokefocus://add?u=<username>&e=<expiry>&t=<token>
+export const inviteUrl = ({ username, exp, token }) =>
+  `pokefocus://add?u=${encodeURIComponent(username)}&e=${exp}&t=${encodeURIComponent(token)}`
+
+export function parseInvite(data) {
+  const m = /^pokefocus:\/\/add\?(.+)$/.exec(data ?? '')
+  if (!m) return null
+  const q = Object.fromEntries(m[1].split('&').map((kv) => kv.split('=').map(decodeURIComponent)))
+  return q.u && q.e && q.t ? { username: q.u, exp: Number(q.e), token: q.t } : null
+}

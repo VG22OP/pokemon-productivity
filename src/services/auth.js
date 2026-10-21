@@ -1,0 +1,76 @@
+import { AUTH_URL, APP_ORIGIN } from '../config'
+
+// Neon Managed Auth (Better Auth) over plain HTTP, the way a native app talks to it:
+// sign in with email + password; the session lives in the platform cookie jar
+// (credentials: 'include'); a short-lived JWT for the API comes from GET /token.
+
+const MESSAGES = {
+  USER_ALREADY_EXISTS: 'An account with this email already exists. Try signing in.',
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'An account with this email already exists. Try signing in.',
+  INVALID_EMAIL_OR_PASSWORD: 'That email and password don’t match.',
+  INVALID_EMAIL: 'Enter a valid email address.',
+  PASSWORD_TOO_SHORT: 'Use at least 8 characters for your password.',
+  PASSWORD_TOO_LONG: 'That password is too long.',
+}
+
+export class AuthError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+async function call(method, path, body) {
+  let res
+  try {
+    res = await fetch(`${AUTH_URL}${path}`, {
+      method,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Origin: APP_ORIGIN },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new AuthError('NETWORK', 'Can’t reach the server. Check your connection and try again.')
+  }
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    const code = data?.code ?? `HTTP_${res.status}`
+    throw new AuthError(code, MESSAGES[code] ?? 'Something went wrong. Please try again.')
+  }
+  return data
+}
+
+let cached = null // { token, exp }
+
+export async function signUp(email, password) {
+  cached = null
+  const data = await call('POST', '/sign-up/email', { email: email.trim(), password, name: email.trim().split('@')[0] })
+  return data.user
+}
+
+export async function signIn(email, password) {
+  cached = null
+  const data = await call('POST', '/sign-in/email', { email: email.trim(), password })
+  return data.user
+}
+
+export async function signOut() {
+  cached = null
+  await call('POST', '/sign-out', {}).catch(() => {})
+}
+
+// The signed-in user, or null.
+export async function currentUser() {
+  const data = await call('GET', '/get-session')
+  return data?.user ?? null
+}
+
+// JWT for the API, reused until a minute before it expires (they live 15 minutes).
+export async function getToken({ force } = {}) {
+  if (!force && cached && cached.exp - Date.now() > 60_000) return cached.token
+  const data = await call('GET', '/token')
+  const [, payload] = data.token.split('.')
+  const { exp } = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+  cached = { token: data.token, exp: exp * 1000 }
+  return cached.token
+}

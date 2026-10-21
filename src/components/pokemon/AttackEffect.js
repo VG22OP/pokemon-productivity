@@ -8,12 +8,32 @@ import { DialogueBox } from './DialogueBox'
 const BEAM_HEIGHT = [18, 26, 34]
 const PARTICLES = 9
 
+// beam: a solid stream from the mouth. particle: orb | ring | leaf | stone
+const STYLE = {
+  fire: { beam: true, particle: 'orb' },
+  water: { beam: true, particle: 'ring' },
+  electric: { beam: true, particle: 'orb' },
+  grass: { beam: false, particle: 'leaf' },
+  rock: { beam: false, particle: 'stone' },
+  ghost: { beam: false, particle: 'orb' },
+}
+
+function particleLook(kind, i, outer, mid) {
+  const size = kind === 'leaf' ? 18 : kind === 'stone' ? 12 + (i % 3) * 4 : 7 + (i % 3) * 3
+  const base = { width: size, height: kind === 'leaf' ? size * 0.5 : size }
+  if (kind === 'ring') return { ...base, borderRadius: size, borderWidth: 1.5, borderColor: outer }
+  if (kind === 'leaf') return { ...base, backgroundColor: i % 2 ? mid : outer, borderTopLeftRadius: size, borderBottomRightRadius: size }
+  if (kind === 'stone') return { ...base, backgroundColor: i % 2 ? mid : outer, borderRadius: size * 0.28 }
+  return { ...base, borderRadius: size, backgroundColor: i % 2 ? mid : outer }
+}
+
 const t = (value, toValue, duration, easing = motion.ease.out, delay = 0) =>
   Animated.timing(value, { toValue, duration, easing, delay, useNativeDriver: true })
 
-// Played when a focus session completes. Flat shapes only, each layer on its own clock:
+// Played when a focus session completes. Fired from `origin` (the Pokémon's mouth) towards
+// `dir` (1 right, -1 left), reaching `reach` px. Flat shapes, each layer on its own clock:
 // shock ring 0.7s, beam 0.9s, particles 0.85s staggered 60ms, dialogue 2s.
-export function AttackEffect({ line, stage, onDone }) {
+export function AttackEffect({ line, stage, origin, dir = 1, reach, onDone }) {
   const { habitatOf } = useTheme()
   const { type } = line
   const [outer, mid, core] = habitatOf(type).fx
@@ -45,81 +65,78 @@ export function AttackEffect({ line, stage, onDone }) {
   }, [ring, beam, beamOpacity, flicker, text, particles, onDone])
 
   const h = BEAM_HEIGHT[stage]
-  const grass = type === 'grass'
+  const style = STYLE[type]
+  const spins = style.particle === 'leaf' || style.particle === 'stone'
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Animated.View
-          style={{
-            width: 200,
-            height: 200,
-            borderRadius: 100,
-            borderWidth: 2,
-            borderColor: outer,
-            opacity: ring.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.9, 0] }),
-            transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.5] }) }],
-          }}
-        />
-      </View>
-
-      {!grass && (
+      {/* everything is drawn facing right from the origin, then mirrored when facing left */}
+      <View style={{ position: 'absolute', left: origin.x, top: origin.y, width: 0, height: 0, transform: [{ scaleX: dir }] }}>
         <Animated.View
           style={{
             position: 'absolute',
-            left: '56%',
-            top: '46%',
-            marginTop: -h / 2,
-            width: '46%',
-            height: h,
-            borderRadius: h,
-            backgroundColor: outer,
-            opacity: beamOpacity,
-            transformOrigin: 'left center',
-            transform: [{ scaleX: beam }, { scaleY: flicker }],
-            justifyContent: 'center',
+            left: -90,
+            top: -90,
+            width: 180,
+            height: 180,
+            borderRadius: 90,
+            borderWidth: 2,
+            borderColor: outer,
+            opacity: ring.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.9, 0] }),
+            transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1.5] }) }],
           }}
-        >
-          <View style={{ height: h * 0.56, borderRadius: h, backgroundColor: mid, justifyContent: 'center' }}>
-            <View style={{ height: h * 0.24, borderRadius: h, backgroundColor: core }} />
-          </View>
-        </Animated.View>
-      )}
+        />
 
-      {particles.map((p, i) => {
-        const size = grass ? 18 : 7 + (i % 3) * 3
-        return (
+        {style.beam && (
           <Animated.View
-            key={i}
             style={{
               position: 'absolute',
-              left: '56%',
-              top: '46%',
-              width: size,
-              height: grass ? size * 0.5 : size,
-              backgroundColor: type === 'water' ? 'transparent' : i % 2 ? mid : outer,
-              borderWidth: type === 'water' ? 1.5 : 0,
-              borderColor: outer,
-              borderRadius: grass ? 0 : size,
-              borderTopLeftRadius: grass ? size : undefined,
-              borderBottomRightRadius: grass ? size : undefined,
-              opacity: p.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0, 1, 0] }),
-              transform: [
-                { translateX: p.interpolate({ inputRange: [0, 1], outputRange: [0, 44 + i * 13] }) },
-                { translateY: p.interpolate({ inputRange: [0, 1], outputRange: [0, ((i % 5) - 2) * 15 - (type === 'fire' ? 14 : 0)] }) },
-                { rotate: p.interpolate({ inputRange: [0, 1], outputRange: ['0deg', grass ? '260deg' : '0deg'] }) },
-              ],
+              left: 0,
+              top: -h / 2,
+              width: reach,
+              height: h,
+              borderRadius: h,
+              backgroundColor: outer,
+              opacity: beamOpacity,
+              transformOrigin: 'left center',
+              transform: [{ scaleX: beam }, { scaleY: flicker }],
+              justifyContent: 'center',
             }}
-          />
-        )
-      })}
+          >
+            <View style={{ height: h * 0.56, borderRadius: h, backgroundColor: mid, justifyContent: 'center' }}>
+              <View style={{ height: h * 0.24, borderRadius: h, backgroundColor: core }} />
+            </View>
+          </Animated.View>
+        )}
+
+        {particles.map((p, i) => {
+          const look = particleLook(style.particle, i, outer, mid)
+          return (
+            <Animated.View
+              key={i}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: -look.height / 2,
+                ...look,
+                opacity: p.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0, 1, 0] }),
+                transform: [
+                  { translateX: p.interpolate({ inputRange: [0, 1], outputRange: [0, reach * (0.35 + (i / PARTICLES) * 0.65)] }) },
+                  { translateY: p.interpolate({ inputRange: [0, 1], outputRange: [0, ((i % 5) - 2) * 14 - (type === 'fire' ? 12 : 0)] }) },
+                  { rotate: p.interpolate({ inputRange: [0, 1], outputRange: ['0deg', spins ? '260deg' : '0deg'] }) },
+                ],
+              }}
+            />
+          )
+        })}
+      </View>
 
       <Animated.View
         style={{
           position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
+          left: 16,
+          right: 16,
+          bottom: 16,
           opacity: text,
           transform: [{ translateY: text.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
         }}

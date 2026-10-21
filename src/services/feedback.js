@@ -5,6 +5,15 @@ import { playSfx, playCry } from './audio'
 // Sounds are reserved for meaningful moments; plain taps get a haptic only.
 const safe = (p) => p?.catch?.(() => {})
 
+const POKE_HAPTIC = {
+  fire: Haptics.ImpactFeedbackStyle.Medium,
+  water: Haptics.ImpactFeedbackStyle.Soft,
+  grass: Haptics.ImpactFeedbackStyle.Light,
+  electric: Haptics.ImpactFeedbackStyle.Rigid,
+  rock: Haptics.ImpactFeedbackStyle.Heavy,
+  ghost: Haptics.ImpactFeedbackStyle.Soft,
+}
+
 export const feedback = {
   tap: () => safe(Haptics.selectionAsync()),
   select: () => {
@@ -14,6 +23,13 @@ export const feedback = {
   cry: (id) => {
     safe(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
     playCry(id)
+  },
+  // Tapping a Pokémon: its cry, a short type sound under it, and a haptic with the type's weight.
+  poke: (type, id) => {
+    safe(Haptics.impactAsync(POKE_HAPTIC[type] ?? Haptics.ImpactFeedbackStyle.Light))
+    if (type === 'electric') setTimeout(() => safe(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid)), 90)
+    playSfx(`tap-${type}`)
+    setTimeout(() => playCry(id), 120)
   },
   catch: () => {
     safe(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium))

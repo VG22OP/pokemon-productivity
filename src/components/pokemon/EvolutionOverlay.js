@@ -10,7 +10,7 @@ import { feedback } from '../../services/feedback'
 import { Button } from '../ui/Button'
 import { Sparkles } from '../ui/Sparkles'
 import { PokemonSprite } from './PokemonSprite'
-import { DialogueBox } from './DialogueBox'
+import { OverlayTitle } from './OverlayTitle'
 
 const EVOLVE_MS = 3400
 export const NIGHT = '#0E1013'
@@ -88,14 +88,23 @@ export function EvolutionOverlay({ from, to }) {
         {done && <Sparkles count={18} radius={140} color={h.accent} />}
         {done && <Sparkles count={10} radius={110} color="#FFFFFF" playKey={1} />}
         <Animated.View style={done ? { transform: [{ scale: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }) }] } : null}>
-          <PokemonSprite id={line.ids[showNew ? to : from]} size={210} tint={done ? undefined : '#FFFFFF'} />
+          <PokemonSprite id={line.ids[showNew ? to : from]} fit={220} maxScale={2.6} grow centered tint={done ? undefined : '#FFFFFF'} />
         </Animated.View>
       </View>
 
       <View style={styles.bottom}>
-        <DialogueBox>
-          {done ? `Congratulations! Your ${line.names[from]} evolved into ${line.names[to]}!` : `What? ${line.names[from]} is evolving!`}
-        </DialogueBox>
+        {done ? (
+          <OverlayTitle
+            key="done"
+            kicker="Evolved"
+            title={line.names[to]}
+            caption={`${line.names[from]} evolved into ${line.names[to]}`}
+            chipColor={h.accent}
+            chipText="#FFFFFF"
+          />
+        ) : (
+          <OverlayTitle key="evolving" kicker="What?" title={`${line.names[from]} is evolving`} caption="Don’t look away…" />
+        )}
         <View style={{ height: 56 }}>{done && <Button title="Continue" size="large" onPress={finishMoment} />}</View>
       </View>
     </Animated.View>
@@ -106,5 +115,5 @@ export const styles = StyleSheet.create({
   root: { zIndex: 50, backgroundColor: NIGHT, justifyContent: 'space-between', paddingHorizontal: 20 },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   disc: { position: 'absolute', width: 260, height: 260, borderRadius: 130 },
-  bottom: { gap: 16 },
+  bottom: { gap: 20 },
 })

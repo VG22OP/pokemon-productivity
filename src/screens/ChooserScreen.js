@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Animated, View } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { REGIONS } from '../data/pokemon'
+import { REGIONS, isRegionLocked } from '../data/pokemon'
 import { choosePartner, useGameState } from '../store/game'
 import { closeChooser } from '../store/ui'
 import { ThemeProvider, useTheme } from '../theme/ThemeContext'
@@ -29,12 +30,19 @@ function PopIn({ children }) {
   return <Animated.View style={{ opacity: o, transform: [{ scale: s.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>{children}</Animated.View>
 }
 
-function Option({ starter, selected, unavailable, onPress }) {
+function Option({ starter, selected, unavailable, locked, onPress }) {
   const { c, habitatOf } = useTheme()
   const h = habitatOf(starter.type)
   return (
-    <PressableScale onPress={onPress} feedback={null} label={`${starter.names[0]}, ${starter.type} type`} role="radio" accessibilityState={{ selected, disabled: unavailable }} containerStyle={{ flex: 1 }}>
-      <View style={{ alignItems: 'center', gap: 8, opacity: unavailable ? 0.45 : 1 }}>
+    <PressableScale
+      onPress={onPress}
+      feedback={null}
+      label={`${starter.names[0]}, ${starter.type} type${locked ? ', locked' : ''}`}
+      role="radio"
+      accessibilityState={{ selected, disabled: unavailable }}
+      containerStyle={{ flex: 1 }}
+    >
+      <View style={{ alignItems: 'center', gap: 8, opacity: unavailable && !locked ? 0.45 : 1 }}>
         <View
           style={{
             width: 76,
@@ -47,14 +55,19 @@ function Option({ starter, selected, unavailable, onPress }) {
             borderColor: selected ? h.accent : 'transparent',
           }}
         >
-          <PokemonSprite id={starter.ids[0]} size={58} />
+          <PokemonSprite id={starter.ids[0]} fit={54} maxScale={1.3} centered tint={locked ? c.ink3 : undefined} style={locked ? { opacity: 0.45 } : null} />
+          {locked && (
+            <View style={{ position: 'absolute', bottom: -2, right: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: c.inverse, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="lock-closed" size={13} color={c.onInverse} />
+            </View>
+          )}
         </View>
         <View style={{ alignItems: 'center', gap: 2, alignSelf: 'stretch' }}>
           <AppText role="label" tone={selected ? 'ink' : 'ink2'} fit>
             {starter.names[0]}
           </AppText>
-          <AppText role="hud" style={{ color: selected ? h.accentInk : c.ink3 }}>
-            {unavailable ? 'Raised' : starter.type}
+          <AppText role="hud" style={{ color: selected && !locked ? h.accentInk : c.ink3 }}>
+            {locked ? 'Locked' : unavailable ? 'Raised' : starter.type}
           </AppText>
         </View>
       </View>
@@ -62,15 +75,22 @@ function Option({ starter, selected, unavailable, onPress }) {
   )
 }
 
-function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailable }) {
+function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailable, isLocked }) {
   const insets = useSafeAreaInsets()
   const [stage, setStage] = useState(0)
   const region = REGIONS.find((r) => r.key === regionKey)
   const starter = region.starters[picked]
+  const locked = isLocked(region)
   const size = Math.max(160, Math.min(stage, 320))
 
+  // A locked partner can still be previewed as a silhouette, it just can't be chosen.
   const pick = (i) => {
     const s = region.starters[i]
+    if (locked) {
+      feedback.locked()
+      setPicked(i)
+      return
+    }
     if (isUnavailable(s)) {
       feedback.locked()
       return
@@ -90,7 +110,7 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28 }}>
           <AppText role="hud" tone="ink3">
-            {next ? 'New partner' : 'PokeFocus · NEET'}
+            {next ? 'New partner' : 'PokeFocus'}
           </AppText>
           {next && (
             <PressableScale onPress={closeChooser} label="Later">
@@ -105,7 +125,7 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
         <AppText role="title" fit>
           {next ? 'Choose your next partner' : 'Choose your partner'}
         </AppText>
-        <AppText tone="ink2">It grows with every focus session and finished task on the way to NEET.</AppText>
+        <AppText tone="ink2">It grows with every focus session and every task you finish.</AppText>
       </View>
 
       <Segmented label="Region" options={REGION_OPTIONS} value={regionKey} onChange={changeRegion} />
@@ -113,23 +133,22 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setStage(e.nativeEvent.layout.height)}>
         {stage > 0 && (
           <PopIn key={starter.key}>
-            <View style={{ width: size }}>
-              <Plate line={starter} stage={0} size={size} />
-            </View>
+            <Plate line={starter} stage={0} size={size} silhouette={locked} />
           </PopIn>
         )}
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {region.starters.map((s, i) => (
-          <Option key={s.key} starter={s} selected={picked === i} unavailable={isUnavailable(s)} onPress={() => pick(i)} />
+          <Option key={s.key} starter={s} selected={picked === i} locked={locked} unavailable={locked || isUnavailable(s)} onPress={() => pick(i)} />
         ))}
       </View>
 
       <Button
         size="large"
-        title={`Choose ${starter.names[0]}`}
-        disabled={isUnavailable(starter)}
+        icon={locked ? 'lock-closed' : undefined}
+        title={locked ? region.unlock.hint : `Choose ${starter.names[0]}`}
+        disabled={locked || isUnavailable(starter)}
         feedback="select"
         onPress={() => choosePartner(regionKey, picked)}
       />
@@ -139,8 +158,10 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
 
 // The accent follows whichever starter is highlighted, so the button previews the partner's colour.
 export function ChooserScreen({ next = false }) {
-  const { mastered, partner } = useGameState()
+  const state = useGameState()
+  const { mastered, partner } = state
   const isUnavailable = (s) => next && (mastered.includes(s.key) || (partner?.region === s.region && partner?.index === s.index))
+  const isLocked = (region) => isRegionLocked(region, state)
   const [regionKey, setRegionKey] = useState('kanto')
   const [picked, setPicked] = useState(() => {
     const first = REGIONS[0].starters.findIndex((s) => !isUnavailable(s))
@@ -149,7 +170,15 @@ export function ChooserScreen({ next = false }) {
   const type = REGIONS.find((r) => r.key === regionKey).starters[picked].type
   return (
     <ThemeProvider habitat={type}>
-      <Content next={next} regionKey={regionKey} setRegionKey={setRegionKey} picked={picked} setPicked={setPicked} isUnavailable={isUnavailable} />
+      <Content
+        next={next}
+        regionKey={regionKey}
+        setRegionKey={setRegionKey}
+        picked={picked}
+        setPicked={setPicked}
+        isUnavailable={isUnavailable}
+        isLocked={isLocked}
+      />
     </ThemeProvider>
   )
 }

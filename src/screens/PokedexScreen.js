@@ -1,14 +1,14 @@
 import { useRef } from 'react'
 import { Animated, Pressable, View } from 'react-native'
 import { useGameState, useDerived } from '../store/game'
-import { REGIONS, DEX_TOTAL } from '../data/pokemon'
+import { REGIONS, DEX_TOTAL, regionTotal } from '../data/pokemon'
 import { dexNumber } from '../data/sprites'
 import { useTheme } from '../theme/ThemeContext'
 import { motion } from '../theme/tokens'
 import { feedback } from '../services/feedback'
-import { toast } from '../store/ui'
+import { toast, openDexEntry } from '../store/ui'
 import { AppText } from '../components/ui/AppText'
-import { SectionLabel } from '../components/ui/Chip'
+import { SectionLabel } from '../components/ui/SectionLabel'
 import { Reveal } from '../components/ui/Reveal'
 import { Screen } from '../components/ui/Screen'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
@@ -21,9 +21,10 @@ function DexCell({ id, name, type, registered, partner }) {
 
   const onPress = () => {
     if (registered) {
-      feedback.cry(id)
+      feedback.tap()
       v.setValue(0)
       Animated.timing(v, { toValue: 1, duration: 420, easing: motion.ease.out, useNativeDriver: true }).start()
+      setTimeout(() => openDexEntry(id), 160) // let the bounce start, then open its full view
     } else {
       feedback.locked()
       toast('Raise a partner to register this one')
@@ -38,7 +39,7 @@ function DexCell({ id, name, type, registered, partner }) {
     : [{ translateX: v }]
 
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={registered ? `${name}, play cry` : 'Not registered yet'} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={registered ? `${name}, open` : 'Not registered yet'} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
       <Animated.View
         style={{
           width: 88,
@@ -52,7 +53,7 @@ function DexCell({ id, name, type, registered, partner }) {
           transform,
         }}
       >
-        <PokemonSprite id={id} size={70} tint={registered ? undefined : c.ink3} style={registered ? null : { opacity: 0.35 }} />
+        <PokemonSprite id={id} fit={62} maxScale={1.4} centered tint={registered ? undefined : c.ink3} style={registered ? null : { opacity: 0.35 }} />
       </Animated.View>
       <View style={{ alignItems: 'center', gap: 2, alignSelf: 'stretch' }}>
         <AppText role="hud" tone="ink3">
@@ -74,7 +75,7 @@ export function PokedexScreen() {
   return (
     <Screen
       title="Pokédex"
-      subtitle="Every form you raise is registered here. Tap one to hear its cry."
+      subtitle="Every form you raise is registered here. Tap one to meet it, or bring it to your sessions."
       right={
         <AppText role="hudLarge" tone="ink2">
           {dexCount}/{DEX_TOTAL}
@@ -89,7 +90,9 @@ export function PokedexScreen() {
 
       {REGIONS.map((region, r) => (
         <Reveal key={region.key} index={r + 2} style={{ gap: 16 }}>
-          <SectionLabel right={`${region.starters.flatMap((l) => l.ids).filter((id) => dex[id]).length}/9`}>{region.name}</SectionLabel>
+          <SectionLabel right={`${region.starters.flatMap((l) => l.ids).filter((id) => dex[id]).length}/${regionTotal(region)}`}>
+            {region.name}
+          </SectionLabel>
           {region.starters.map((line) => (
             <View key={line.key} style={{ flexDirection: 'row', gap: 8 }}>
               {line.ids.map((id, stage) => (
@@ -102,6 +105,8 @@ export function PokedexScreen() {
                   partner={partner?.region === line.region && partner?.index === line.index}
                 />
               ))}
+              {/* two-stage lines keep the three-column grid */}
+              {line.ids.length < 3 && <View style={{ flex: 1 }} />}
             </View>
           ))}
         </Reveal>
