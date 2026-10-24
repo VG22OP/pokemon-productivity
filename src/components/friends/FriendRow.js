@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { AppText } from '../ui/AppText'
 import { PressableScale } from '../ui/PressableScale'
-import { PokemonSprite } from '../pokemon/PokemonSprite'
+import { Avatar, avatarOf } from '../ui/Avatar'
 
 // A trainer row with their partner. `actions` are icon buttons; a `confirm` action asks
 // once more inline (e.g. removing a friend) instead of acting on the first tap.
@@ -15,7 +15,7 @@ export function FriendRow({ friend, actions = [], last }) {
   return (
     <View style={[styles.row, { borderBottomColor: c.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
       <View style={[styles.avatar, { backgroundColor: h.disc }]}>
-        {friend.partnerSpecies ? <PokemonSprite id={friend.partnerSpecies} fit={32} maxScale={1} centered /> : null}
+        <Avatar id={avatarOf(friend)} size={40} />
       </View>
       <View style={{ flex: 1 }}>
         <AppText role="bodyStrong" fit>

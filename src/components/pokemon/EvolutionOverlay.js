@@ -96,9 +96,9 @@ export function EvolutionOverlay({ from, to }) {
         {done ? (
           <OverlayTitle
             key="done"
-            kicker="Evolved"
+            kicker={line.mega && to >= line.stages.length ? 'Mega Evolved' : 'Evolved'}
             title={line.names[to]}
-            caption={`${line.names[from]} evolved into ${line.names[to]}`}
+            caption={line.mega && to >= line.stages.length ? `${line.names[from]} Mega Evolved into ${line.names[to]}` : `${line.names[from]} evolved into ${line.names[to]}`}
             chipColor={h.accent}
             chipText="#FFFFFF"
           />

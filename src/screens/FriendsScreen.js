@@ -250,6 +250,6 @@ export function FriendsScreen() {
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: GUTTER, paddingBottom: 16 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
+  send: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
   empty: { alignItems: 'center', gap: 6, padding: 24, borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.panel },
 })

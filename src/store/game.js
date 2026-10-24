@@ -1,64 +1,34 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { persist } from 'zustand/middleware'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { AppState } from 'react-native'
 import {
-  MODES, XP_TASK, XP_FOCUS, XP_QUEST, XP_PER_LEVEL, STREAK_BONUS_CAP, DAILY_GOAL, MASTER_LEVEL,
-  getLine, levelFor, stageFor,
+  XP_QUEST, XP_PER_LEVEL, MASTER_LEVEL, MODE_LIMITS, clampModeMinutes, clampDailyGoal, clampLongBreakEvery, getLine, levelFor, stageFor,
 } from '../data/pokemon'
-import { toast, triggerAttack, triggerLevelUp, pushMoment, closeChooser, resetUi } from './ui'
+import { dayKey, DAY_MS } from '../data/time'
+import { initialGame, normalizeGame, totalMsFor } from '../logic/save'
+import { advance, switchPartner, canMoveOn, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
+import { toast, triggerAttack, triggerLevelUp, triggerReact, holdXp, pushMoment, closeChooser, resetUi } from './ui'
+import { intent } from './intent'
+import { taskXp, taskLimit } from '../dev/testMode'
 import { feedback } from '../services/feedback'
+import { playDailyGoalMusic } from '../services/celebration'
 import { setSoundEnabled } from '../services/audio'
 
 const KEY = 'pokefocus:v1'
-const VERSION = 4
+const VERSION = 5
 const LOG_CAP = 3000 // activity entries kept on device for analytics
 
-const initial = () => ({
-  partner: null, // { region, index, xp }
-  companion: null, // species id of an unlocked Pokémon shown on the home screen instead of the partner (EXP still goes to the partner)
-  mastered: [], // line keys raised to MASTER_LEVEL
-  dex: {}, // { [speciesId]: true } forms registered
-  tasks: [], // { id, title, done, rewarded }
-  streak: { current: 0, best: 0, last: null },
-  daily: { day: null, sessions: 0, claimed: false },
-  settings: { sound: true },
-  timer: { mode: 'focus', running: false, endsAt: 0, left: MODES.focus.minutes * 60000 },
-  log: [], // { t, kind: 'focus' | 'quit' | 'task', minutes? } — source for the profile analytics
-  outbox: [], // finished focus sessions waiting to be uploaded to the leaderboard
-})
+// Focus-completion timeline (ms after the timer ends). The session, its EXP and the daily count are
+// recorded at t=0 and never depend on these: they only decide when the screen shows each beat.
+//   0  the Pokémon reacts   REACT_MS→ it attacks   REVEAL_MS → EXP, level-up and evolution are shown
+const ATTACK_AT = 700
+const REVEAL_AT = 2400
+const AUTO_BREAK_AT = 3600 // after the attack, EXP and any level-up have shown
 
-// ---- migration from older saves (raw state objects written before Zustand) ----
-function migrate(saved) {
-  const base = initial()
-  if (!saved) return base
-  if (saved.partner) {
-    return {
-      ...base,
-      partner: saved.partner,
-      companion: saved.companion ?? null,
-      mastered: saved.mastered ?? [],
-      dex: saved.dex ?? {},
-      tasks: (saved.tasks ?? []).map(({ id, title, done, rewarded }) => ({ id, title, done, rewarded })),
-      streak: saved.streak ?? base.streak,
-      daily: saved.daily ?? base.daily,
-      settings: { ...base.settings, ...saved.settings },
-      timer: MODES[saved.timer?.mode] ? { ...base.timer, ...saved.timer } : base.timer,
-      log: saved.log ?? [],
-      outbox: saved.outbox ?? [],
-    }
-  }
-  if (saved.starter) {
-    const line = getLine(saved.starter.region, saved.starter.index)
-    const stage = line ? stageFor(levelFor(saved.xp ?? 0), line) : 0
-    base.partner = { region: saved.starter.region, index: saved.starter.index, xp: saved.xp ?? 0 }
-    line?.ids.slice(0, stage + 1).forEach((id) => (base.dex[id] = true))
-    base.tasks = saved.tasks ?? []
-    base.streak = saved.streak ?? base.streak
-  }
-  return base
-}
+const initial = initialGame
 
 // AsyncStorage adapter that also understands the pre-Zustand save format under the same key.
 // Writes are coalesced: one tap can change the store several times (task, log, EXP, streak),
@@ -80,8 +50,17 @@ const storage = {
     const raw = await AsyncStorage.getItem(name)
     if (!raw) return null
     const parsed = JSON.parse(raw)
-    if (parsed && 'state' in parsed && 'version' in parsed) return parsed
-    return { state: migrate(parsed), version: VERSION }
+    const modern = parsed && 'state' in parsed && 'version' in parsed
+    if (modern && parsed.version === VERSION) return parsed
+    // About to migrate an older save: keep the original next to it until a later version removes it.
+    // Written once per version, so reopening the app never overwrites the first copy.
+    const backup = `${name}:backup-v${modern ? parsed.version : 'legacy'}`
+    try {
+      if (!(await AsyncStorage.getItem(backup))) await AsyncStorage.setItem(backup, raw)
+    } catch (error) {
+      console.warn('PokeFocus: could not keep a backup of the old save', error)
+    }
+    return { state: normalizeGame(modern ? parsed.state : parsed), version: VERSION }
   },
   setItem(name, value) {
     pendingWrite = { name, value }
@@ -97,7 +76,7 @@ export const useGame = create(
     name: KEY,
     version: VERSION,
     storage,
-    migrate: (persisted) => migrate(persisted),
+    migrate: (persisted) => normalizeGame(persisted),
   }),
 )
 
@@ -107,14 +86,20 @@ const set = useGame.setState
 export const useGameState = () => useGame()
 
 // ---- days ----
-const dayKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const yesterdayKey = () => dayKey(new Date(Date.now() - 86400000))
+// Days are Indian Standard Time, whatever the phone's timezone (data/time.js).
+// today's daily record (a fresh one if the saved one is from another day)
+const todayDaily = () => {
+  const d = useGame.getState().daily
+  return d.day === dayKey() ? d : { day: dayKey(), sessions: 0, claimed: false }
+}
+const yesterdayKey = () => dayKey(Date.now() - DAY_MS)
 const isStreakAlive = (s) => s.last === dayKey() || s.last === yesterdayKey()
 
 // ---- derived ----
+// Subscribes only to the five fields it reads, so a new log entry, a task tick or a timer change
+// does not re-render every screen that shows the partner.
 export function useDerived() {
-  const s = useGame()
+  const s = useGame(useShallow((g) => ({ partner: g.partner, daily: g.daily, dailyGoal: g.settings.dailyGoal, streak: g.streak, dex: g.dex })))
   return useMemo(() => {
     const line = s.partner ? getLine(s.partner.region, s.partner.index) : null
     const xp = s.partner?.xp ?? 0
@@ -122,12 +107,15 @@ export function useDerived() {
     const today = s.daily.day === dayKey()
     return {
       line,
+      xp,
       level,
       stage: line ? stageFor(level, line) : 0,
       xpIntoLevel: xp % XP_PER_LEVEL,
       isMastered: level >= MASTER_LEVEL,
+      canMoveOn: canMoveOn(s.partner),
       streakDays: isStreakAlive(s.streak) ? s.streak.current : 0,
       dailySessions: today ? s.daily.sessions : 0,
+      dailyGoal: s.dailyGoal,
       questClaimed: today && s.daily.claimed,
       dexCount: Object.keys(s.dex).length,
     }
@@ -170,45 +158,43 @@ function recordActivity() {
   set({ streak: { current, best: Math.max(s.best, current), last: dayKey() } })
 }
 
-const todayDaily = () => {
-  const d = get().daily
-  return d.day === dayKey() ? d : { day: dayKey(), sessions: 0, claimed: false }
-}
+const later = (ms, fn) => (ms > 0 ? setTimeout(fn, ms) : fn())
 
 // ---- rewards ----
-function awardXp(amount, { text, evolveDelay = 0, soundDelay = 0 } = {}) {
-  const { partner, dex, mastered } = get()
+// EXP, registration and mastery are written to the store immediately (and so saved and synced).
+// `revealDelay` only postpones what the trainer sees and hears: the EXP bar, the toast, the
+// level-up and the evolution. If an animation never plays, the reward is still there.
+export function awardXp(amount, { text, evolveDelay = 0, soundDelay = 0, revealDelay = 0 } = {}) {
+  const { partner } = get()
   if (!partner) return
-  const line = getLine(partner.region, partner.index)
-  const levelBefore = levelFor(partner.xp)
-  const stageBefore = stageFor(levelBefore, line)
-  const xp = partner.xp + amount
-  const levelAfter = levelFor(xp)
-  const stageAfter = stageFor(levelAfter, line)
-
-  set({ partner: { ...partner, xp } })
+  const r = advance(partner, amount)
+  set({ partner: { ...partner, xp: r.xp } })
   recordActivity()
-  toast(text ?? `+${amount} EXP`)
+  if (revealDelay) holdXp(amount, revealDelay)
 
-  if (levelAfter > levelBefore) {
-    triggerLevelUp()
-    toast(`${line.names[stageBefore]} grew to Lv${levelAfter}`)
-    if (stageAfter === stageBefore) setTimeout(feedback.levelUp, soundDelay)
-  }
-  if (stageAfter > stageBefore) {
-    set({ dex: { ...dex, [line.ids[stageAfter]]: true } })
-    pushMoment({ kind: 'evolve', from: stageBefore, to: stageAfter }, evolveDelay)
-  }
-  if (levelBefore < MASTER_LEVEL && levelAfter >= MASTER_LEVEL && !mastered.includes(line.key)) {
-    set({ mastered: [...mastered, line.key] })
-    pushMoment({ kind: 'mastered' }, evolveDelay)
-  }
+  if (r.newForms.length) set({ dex: { ...get().dex, ...Object.fromEntries(r.newForms.map((id) => [id, true])) } })
+  const becameMaster = r.becameMaster && !get().mastered.includes(r.line.key)
+  if (becameMaster) set({ mastered: [...get().mastered, r.line.key] })
+
+  later(revealDelay, () => {
+    toast(text ?? `+${amount} EXP`)
+    if (r.levelAfter > r.levelBefore) {
+      triggerLevelUp()
+      toast(`${r.line.names[r.stageBefore]} grew to Lv${r.levelAfter}`)
+      if (!r.evolved) setTimeout(feedback.levelUp, soundDelay)
+    }
+  })
+  if (r.evolved) pushMoment({ kind: 'evolve', from: r.stageBefore, to: r.stageAfter }, revealDelay + evolveDelay)
+  if (becameMaster) pushMoment({ kind: 'mastered' }, revealDelay + evolveDelay)
 }
 
 // ---- partner ----
+// Choosing a partner files the outgoing one's EXP away (see logic/rules.js switchPartner) and
+// restores the chosen line's own EXP if it was raised before.
 export function choosePartner(region, index) {
-  const line = getLine(region, index)
-  set({ partner: { region, index, xp: 0 }, dex: { ...get().dex, [line.ids[0]]: true } })
+  const next = switchPartner(get(), region, index)
+  if (!next) return
+  set(next)
   closeChooser()
 }
 
@@ -218,8 +204,9 @@ export function setCompanion(id) {
   set({ companion: id })
 }
 
-// Wipe everything and return to the partner chooser.
+// Wipe everything and return to the partner chooser. The only deliberate empty save.
 export function resetAll() {
+  intent.reset = true
   resetUi()
   set(initial())
 }
@@ -227,29 +214,44 @@ export function resetAll() {
 // Game state only (used when the local game belongs to a different account, or on sign-out).
 export const resetGame = () => set(initial())
 
+// ---- settings ----
 export function setSound(on) {
   setSoundEnabled(on)
   set({ settings: { ...get().settings, sound: on } })
 }
+// The trainer's picture (profile, leaderboard, friends). Independent of the partner and the companion; only a
+// registered form can be chosen, and null goes back to showing the partner.
+export function setAvatar(id) {
+  if (id !== null && !get().dex[id]) return
+  set({ settings: { ...get().settings, avatar: id } })
+}
+export const setAutoBreak = (on) => set({ settings: { ...get().settings, autoBreak: on } })
+export const setLongBreakEvery = (n) => set({ settings: { ...get().settings, longBreakEvery: clampLongBreakEvery(n) } })
+export const setNotify = (on) => set({ settings: { ...get().settings, notify: on } })
+export const setDailyGoal = (n) => set({ settings: { ...get().settings, dailyGoal: clampDailyGoal(n) } })
+// Length of a mode in minutes (focus, short break, long break). Takes effect on the next session of that mode.
+export function setModeMinutes(mode, n) {
+  set({ settings: { ...get().settings, [MODE_LIMITS[mode].key]: clampModeMinutes(mode, n) } })
+}
 
 // ---- tasks ----
+// At most five new tasks per day; the check lives here, not only in the input, so rapid taps or any other
+// caller can't get past it. Returns { ok, reason } so the UI can explain a refusal.
 export function addTask(title) {
-  const text = title.trim()
-  if (!text) return
-  set({ tasks: [{ id: uuid(), title: text, done: false, rewarded: false }, ...get().tasks] })
+  const daily = todayDaily()
+  const result = addTaskTo(get().tasks, title, uuid(), daily.tasksAdded ?? 0, taskLimit())
+  if (result.ok) set({ tasks: result.tasks, daily: { ...daily, tasksAdded: (daily.tasksAdded ?? 0) + 1 } })
+  return { ok: result.ok, reason: result.reason }
 }
 
 export function toggleTask(id) {
-  const task = get().tasks.find((t) => t.id === id)
-  if (!task) return
-  const done = !task.done
-  const reward = done && !task.rewarded // EXP once per task, so un-checking cannot be farmed
-  set({ tasks: get().tasks.map((t) => (t.id === id ? { ...t, done, rewarded: t.rewarded || reward } : t)) })
+  const { tasks, reward } = toggleTaskIn(get().tasks, id)
+  set({ tasks })
   // The check mark renders first; the reward bookkeeping runs on the next tick so the tap feels instant.
   if (reward) {
     setTimeout(() => {
       logEvent('task')
-      awardXp(XP_TASK, { soundDelay: 250 })
+      awardXp(taskXp(), { soundDelay: 250 }) // taskXp() is XP_TASK unless dev test mode is on
     }, 0)
   }
 }
@@ -257,15 +259,24 @@ export function toggleTask(id) {
 export const removeTask = (id) => set({ tasks: get().tasks.filter((t) => t.id !== id) })
 
 // ---- timer ----
-const totalMs = (mode) => MODES[mode].minutes * 60000
+// The timer is one record: mode, whether it runs, when it ends, what is left, and the length this
+// session was started with (`total`). Notifications and the screen both read it; neither keeps a copy.
+const totalFor = (mode) => totalMsFor(mode, get().settings)
+export const timerTotal = (t) => t.total ?? totalMsFor(t.mode, get().settings)
+const idle = (mode) => ({ mode, running: false, endsAt: 0, left: totalFor(mode), total: totalFor(mode), startedAt: null, cycle: get().timer.cycle ?? 0 })
 
 export function startTimer() {
   const t = get().timer
-  set({ timer: { ...t, running: true, endsAt: Date.now() + t.left } })
+  if (t.running) return // a second tap must not move the end time
+  const now = Date.now()
+  const total = timerTotal(t)
+  // startedAt is the first press of this session (kept across pauses); the server uses it to check the minutes could have elapsed
+  set({ timer: { ...t, total, running: true, endsAt: now + t.left, startedAt: t.startedAt ?? now - (total - t.left) } })
 }
 
 export function pauseTimer() {
   const t = get().timer
+  if (!t.running) return
   set({ timer: { ...t, running: false, left: Math.max(0, t.endsAt - Date.now()) } })
 }
 
@@ -273,44 +284,74 @@ export function pauseTimer() {
 export function resetTimer() {
   const t = get().timer
   const left = t.running ? t.endsAt - Date.now() : t.left
-  if (t.mode === 'focus' && left < totalMs('focus') - 60000) logEvent('quit')
-  set({ timer: { ...t, running: false, left: totalMs(t.mode) } })
+  if (t.mode === 'focus' && left < timerTotal(t) - 60000) logEvent('quit')
+  set({ timer: idle(t.mode) })
 }
 
 export function setMode(mode) {
   if (get().timer.running) return
-  set({ timer: { mode, running: false, endsAt: 0, left: totalMs(mode) } })
+  set({ timer: idle(mode) })
 }
 
+// A fresh (unstarted) focus timer follows the chosen length; one that is paused mid-session keeps it.
+function refreshIdleTimer() {
+  const { timer } = get()
+  if (timer.running || timer.left !== timerTotal(timer)) return
+  const total = totalFor(timer.mode)
+  if (timer.total !== total || timer.left !== total) set({ timer: { ...timer, left: total, total } })
+}
+useGame.subscribe((s, prev) => Object.values(MODE_LIMITS).some((m) => s.settings[m.key] !== prev.settings[m.key]) && refreshIdleTimer())
+
 function finishTimer() {
-  const { mode, endsAt } = get().timer
-  set({ timer: { mode, running: false, endsAt: 0, left: totalMs(mode) } })
+  const { timer } = get()
+  const { mode, endsAt } = timer
+  const minutes = Math.round(timerTotal(timer) / 60000)
+  // First thing: stop the clock. A second call (another tick, or the app reopening) then finds nothing to finish.
+  set({ timer: idle(mode) })
   if (mode !== 'focus') {
+    if (mode === 'long') set({ timer: { ...get().timer, cycle: 0 } }) // a long break ends the cycle
+    flushWrite()
     feedback.quest()
     toast('Break over. Back to it')
     return
   }
 
-  const minutes = MODES.focus.minutes
   logEvent('focus', { minutes })
-  set({ outbox: [...get().outbox, { id: uuid(), endedAt: new Date(endsAt).toISOString(), minutes }] })
+  const session = { id: uuid(), endedAt: new Date(endsAt).toISOString(), minutes }
+  if (timer.startedAt) session.startedAt = new Date(timer.startedAt).toISOString()
+  set({ outbox: [...get().outbox, session] })
   recordActivity()
-  const streak = get().streak.current
-  const bonus = streak >= 2 ? Math.min(streak, STREAK_BONUS_CAP) : 0
-  triggerAttack()
-  feedback.victory()
-  awardXp(XP_FOCUS + bonus, { text: bonus ? `+${XP_FOCUS} EXP · streak +${bonus}` : `+${XP_FOCUS} EXP`, evolveDelay: 2800, soundDelay: 900 })
+  const reward = sessionReward(minutes, get().streak.current)
+  const daily = countSession(get().daily, dayKey(), get().settings.dailyGoal)
+  set({ daily: daily.daily })
+  flushWrite() // the session is on disk before any animation starts
 
-  const daily = todayDaily()
-  const sessions = daily.sessions + 1
-  const completesQuest = sessions >= DAILY_GOAL && !daily.claimed
-  set({ daily: { ...daily, sessions, claimed: daily.claimed || completesQuest } })
-  if (completesQuest) {
-    setTimeout(() => {
-      feedback.quest()
-      awardXp(XP_QUEST, { text: `Daily goal +${XP_QUEST} EXP`, evolveDelay: 2000 })
-    }, 1400)
+  // sessions since the last long break: with auto break on, every Nth session is followed by the long one
+  const cycle = (get().timer.cycle ?? 0) + 1
+  set({ timer: { ...get().timer, cycle } })
+  const { autoBreak, longBreakEvery } = get().settings
+  if (autoBreak) setTimeout(() => startAutoBreak(cycle >= longBreakEvery ? 'long' : 'short'), AUTO_BREAK_AT)
+
+  triggerReact()
+  feedback.victory()
+  setTimeout(triggerAttack, ATTACK_AT)
+  const text = reward.bonus ? `+${reward.base} EXP · streak +${reward.bonus}` : `+${reward.base} EXP`
+  awardXp(reward.total, { text, revealDelay: REVEAL_AT, evolveDelay: 900, soundDelay: 300 })
+
+  if (daily.completesQuest) {
+    setTimeout(feedback.quest, REVEAL_AT + 1400)
+    setTimeout(playDailyGoalMusic, REVEAL_AT + 2600) // after the quest jingle; silent until a track is added (data/music.js)
+    awardXp(XP_QUEST, { text: `Daily goal +${XP_QUEST} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
   }
+}
+
+// Auto break: once the celebration has played, move to the break and start it (the Pokémon falls asleep).
+// Skipped if the trainer already did something else with the timer in the meantime.
+function startAutoBreak(mode) {
+  const t = get().timer
+  if (t.running || t.mode !== 'focus' || t.left !== timerTotal(t)) return
+  set({ timer: idle(mode) })
+  startTimer()
 }
 
 function checkTimer() {

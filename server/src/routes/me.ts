@@ -31,11 +31,14 @@ me.get('/', async (c) => {
 // Create or update the caller's profile. Username is required the first time.
 me.put('/', async (c) => {
   const userId = c.get('userId')!
-  const body = await c.req.json<{ username?: string; partnerSpecies?: number; partnerName?: string; partnerLevel?: number }>()
+  const body = await c.req.json<{ username?: string; partnerSpecies?: number; partnerName?: string; partnerLevel?: number; avatarSpecies?: number | null }>()
   const partner = {
     partnerSpecies: Number.isInteger(body.partnerSpecies) ? body.partnerSpecies : undefined,
     partnerName: typeof body.partnerName === 'string' ? body.partnerName.slice(0, 32) : undefined,
     partnerLevel: Number.isInteger(body.partnerLevel) ? Math.min(100, Math.max(1, body.partnerLevel!)) : undefined,
+    // undefined: leave as is · null: back to the partner · a species id (a Pokédex number or a Mega form id)
+    avatarSpecies:
+      body.avatarSpecies === null ? null : Number.isInteger(body.avatarSpecies) && body.avatarSpecies! > 0 && body.avatarSpecies! < 20000 ? body.avatarSpecies : undefined,
   }
   if (body.username !== undefined && !USERNAME.test(body.username)) {
     return c.json({ error: 'invalid_username', message: 'Use 3–16 letters, numbers or underscores.' }, 400)

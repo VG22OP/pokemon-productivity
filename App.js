@@ -11,9 +11,11 @@ import { useUi } from './src/store/ui'
 import { useAccount, bootstrap } from './src/store/account'
 import { getLine } from './src/data/pokemon'
 import { initAudio } from './src/services/audio'
+import { initNotifications } from './src/services/notifications'
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext'
 import { TabBar } from './src/components/TabBar'
 import { ToastHost } from './src/components/ToastHost'
+import { DailyGoalPopup } from './src/components/DailyGoalPopup'
 import { MomentHost } from './src/components/pokemon/MomentHost'
 import { FocusScreen } from './src/screens/FocusScreen'
 import { TasksScreen } from './src/screens/TasksScreen'
@@ -24,6 +26,7 @@ import { ChooserScreen } from './src/screens/ChooserScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { FriendsScreen } from './src/screens/FriendsScreen'
 import { DexEntryScreen } from './src/screens/DexEntryScreen'
+import { AvatarPickerScreen } from './src/screens/AvatarPickerScreen'
 import { AuthScreen } from './src/screens/AuthScreen'
 import { UsernameScreen } from './src/screens/UsernameScreen'
 
@@ -37,6 +40,7 @@ const selectChoosing = (s) => s.choosing
 const selectSettings = (s) => s.settings
 const selectFriends = (s) => s.friends
 const selectDexEntry = (s) => s.dexEntry
+const selectAvatarPicker = (s) => s.avatarPicker
 
 function Frame({ children }) {
   const { c, scheme } = useTheme()
@@ -57,6 +61,7 @@ function Shell() {
   const settings = useUi(selectSettings)
   const friends = useUi(selectFriends)
   const dexEntry = useUi(selectDexEntry)
+  const avatarPicker = useUi(selectAvatarPicker)
   const [tab, setTab] = useState('focus')
   const Screen = SCREENS[tab]
 
@@ -70,6 +75,7 @@ function Shell() {
   else if (status === 'signedOut') content = <AuthScreen />
   else if (status === 'needsUsername') content = <UsernameScreen />
   else if (!partner || choosing) content = <ChooserScreen next={!!partner} />
+  else if (avatarPicker) content = <AvatarPickerScreen />
   else if (settings) content = <SettingsScreen />
   else if (friends) content = <FriendsScreen />
   else if (dexEntry) content = <DexEntryScreen />
@@ -89,6 +95,7 @@ function Shell() {
     <Frame>
       {content}
       <ToastHost />
+      <DailyGoalPopup />
     </Frame>
   )
 }
@@ -107,7 +114,11 @@ export default function App() {
 
   useEffect(() => {
     initAudio()
-    hydrate().finally(() => setHydrated(true))
+    // alerts are set up once the saved game (and any timer that was running) has loaded
+    hydrate().finally(() => {
+      setHydrated(true)
+      initNotifications()
+    })
     bootstrap()
   }, [])
 

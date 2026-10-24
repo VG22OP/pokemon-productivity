@@ -11,6 +11,8 @@ export const profiles = pgTable(
     partnerSpecies: integer('partner_species'),
     partnerName: text('partner_name'),
     partnerLevel: integer('partner_level'),
+    // the species the trainer chose as their picture (null: show the partner). Additive column; old rows keep null.
+    avatarSpecies: integer('avatar_species'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

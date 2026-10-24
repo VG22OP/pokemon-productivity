@@ -45,7 +45,7 @@ export const api = {
 
   // cloud save
   getSave: () => request('/save'),
-  putSave: (data, baseRev) => request('/save', { method: 'PUT', body: { data, baseRev } }),
+  putSave: (data, baseRev, confirmReset = false) => request('/save', { method: 'PUT', body: { data, baseRev, confirmReset } }),
 }
 
 // QR payload: pokefocus://add?u=<username>&e=<expiry>&t=<token>

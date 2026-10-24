@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -21,7 +21,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const TRIO = [getLine('kanto', 0), getLine('kanto', 1), getLine('kanto', 2)] // Bulbasaur · Charmander · Squirtle
 
 // One starter standing on the hill: enters on a staggered spring, tap for its cry and a hop.
-function Starter({ id, index, fit }) {
+const Starter = memo(function Starter({ id, index, fit }) {
   const enter = useRef(new Animated.Value(0)).current
   const hop = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -48,16 +48,23 @@ function Starter({ id, index, fit }) {
       </Animated.View>
     </Pressable>
   )
-}
+})
 
 // Dark brand scene. Collapses to just the logo while the keyboard is open.
-function Hero({ height, compact }) {
+const Hero = memo(function Hero({ height, compact }) {
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
+  // Height cannot run natively, so `show` drives only the height; `fade` carries the same motion for
+  // opacity on the native thread, which keeps the JS thread free for the keyboard and typing.
   const show = useRef(new Animated.Value(1)).current
+  const fade = useRef(new Animated.Value(1)).current
   useEffect(() => {
-    Animated.timing(show, { toValue: compact ? 0 : 1, duration: compact ? 180 : 260, easing: compact ? motion.ease.in : motion.ease.out, useNativeDriver: false }).start()
-  }, [compact, show])
+    const timing = { toValue: compact ? 0 : 1, duration: compact ? 180 : 260, easing: compact ? motion.ease.in : motion.ease.out }
+    Animated.parallel([
+      Animated.timing(show, { ...timing, useNativeDriver: false }),
+      Animated.timing(fade, { ...timing, useNativeDriver: true }),
+    ]).start()
+  }, [compact, show, fade])
 
   const fullH = height
   const smallH = insets.top + 96
@@ -72,14 +79,14 @@ function Hero({ height, compact }) {
             PokeFocus
           </AppText>
         </View>
-        <Animated.View style={{ opacity: show }}>
-          <AppText role="label" style={{ color: 'rgba(245,246,247,0.6)' }}>
-            Focus with your partner. Watch it grow.
+        <Animated.View style={{ opacity: fade }}>
+          <AppText role="label" style={{ color: 'rgba(245,246,247,0.6)', textAlign: 'center', paddingHorizontal: 32 }}>
+            Focus with your partner. Watch it grow. Grind to be the best.
           </AppText>
         </Animated.View>
       </View>
 
-      <Animated.View pointerEvents={compact ? 'none' : 'auto'} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: fullH * 0.62, opacity: show }}>
+      <Animated.View pointerEvents={compact ? 'none' : 'auto'} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: fullH * 0.62, opacity: fade }}>
         <View style={{ position: 'absolute', left: (width - hill) / 2, top: fullH * 0.62 * 0.58, width: hill, height: hill, borderRadius: hill / 2, backgroundColor: HILL }} />
         <Sparkles mode="twinkle" count={7} radius={width * 0.42} color="rgba(245,246,247,0.55)" />
         {/* feet rest on the hilltop: the row's bottom edge sits at the crest */}
@@ -91,7 +98,7 @@ function Hero({ height, compact }) {
       </Animated.View>
     </Animated.View>
   )
-}
+})
 
 export function AuthScreen() {
   const insets = useSafeAreaInsets()

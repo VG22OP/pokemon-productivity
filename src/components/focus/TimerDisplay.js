@@ -10,6 +10,7 @@ export const formatClock = (ms) => {
 
 // Every glyph sits in a fixed-width cell, so the display never shifts as seconds tick.
 // (Session progress lives in the gauge over the partner's head.) `size` scales the digits.
+// `caption` is a line of text, or a node (the focus-length stepper) shown in its place.
 export function TimerDisplay({ remainingMs, caption, size = type.timer.fontSize }) {
   const { c } = useTheme()
   const seconds = Math.ceil(remainingMs / 1000)
@@ -33,9 +34,13 @@ export function TimerDisplay({ remainingMs, caption, size = type.timer.fontSize 
           </View>
         ))}
       </View>
-      <AppText role="hud" tone="ink3" fit>
-        {caption}
-      </AppText>
+      {typeof caption === 'string' ? (
+        <AppText role="hud" tone="ink3" fit>
+          {caption}
+        </AppText>
+      ) : (
+        caption
+      )}
     </View>
   )
 }

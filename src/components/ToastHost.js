@@ -49,7 +49,7 @@ function Toast({ toast }) {
 
 export function ToastHost() {
   const insets = useSafeAreaInsets()
-  const { toasts } = useUi()
+  const toasts = useUi((u) => u.toasts)
   return (
     // sits just above the tab bar; newest toast is nearest the thumb
     <View

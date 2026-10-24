@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, View } from 'react-native'
 import { useTheme } from '../../theme/ThemeContext'
-import { motion, radius } from '../../theme/tokens'
+import { motion } from '../../theme/tokens'
 import { feedback } from '../../services/feedback'
 import { AppText } from './AppText'
 
@@ -31,13 +31,13 @@ export function Segmented({ options, value, onChange, disabled, label }) {
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={{ height: 44, padding: PAD, borderRadius: radius.pill, backgroundColor: c.sunken, flexDirection: 'row', opacity: disabled ? 0.55 : 1 }}
+      style={{ height: 48, padding: PAD, borderRadius: 18, backgroundColor: c.sunken, flexDirection: 'row', opacity: disabled ? 0.55 : 1 }}
     >
       {segment > 0 && (
         <Animated.View
           style={[
             shadow.card[0],
-            { position: 'absolute', top: PAD, left: PAD, width: segment, bottom: PAD, borderRadius: radius.pill, backgroundColor: c.surface, transform: [{ translateX: x }] },
+            { position: 'absolute', top: PAD, left: PAD, width: segment, bottom: PAD, borderRadius: 14, backgroundColor: c.surface, transform: [{ translateX: x }] },
           ]}
         />
       )}

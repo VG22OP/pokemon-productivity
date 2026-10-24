@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Animated, View } from 'react-native'
+import { Animated, ScrollView, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { REGIONS, isRegionLocked } from '../data/pokemon'
+import { REGIONS, isRegionLocked, levelFor } from '../data/pokemon'
 import { choosePartner, useGameState } from '../store/game'
 import { closeChooser } from '../store/ui'
 import { ThemeProvider, useTheme } from '../theme/ThemeContext'
@@ -10,12 +10,43 @@ import { motion } from '../theme/tokens'
 import { feedback } from '../services/feedback'
 import { AppText } from '../components/ui/AppText'
 import { Button } from '../components/ui/Button'
-import { Segmented } from '../components/ui/Segmented'
 import { PressableScale } from '../components/ui/PressableScale'
 import { Plate } from '../components/pokemon/Plate'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 
-const REGION_OPTIONS = REGIONS.map((r) => ({ key: r.key, label: r.name }))
+// Regions scroll sideways: there are too many for one row. The selected one is filled; locked ones carry a lock.
+function RegionTabs({ value, onChange, isLocked }) {
+  const { c } = useTheme()
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ flexGrow: 0 }} accessibilityRole="tablist" accessibilityLabel="Region">
+      {REGIONS.map((r) => {
+        const on = r.key === value
+        return (
+          <PressableScale key={r.key} onPress={() => onChange(r.key)} label={r.name} role="tab" accessibilityState={{ selected: on }}>
+            <View
+              style={{
+                height: 36,
+                paddingHorizontal: 14,
+                borderRadius: 18,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: on ? c.inverse : c.surface,
+                borderWidth: 1,
+                borderColor: on ? c.inverse : c.lineStrong,
+              }}
+            >
+              {isLocked(r) && <Ionicons name="lock-closed" size={12} color={on ? c.onInverse : c.ink3} />}
+              <AppText role="label" style={{ color: on ? c.onInverse : c.ink2 }}>
+                {r.name}
+              </AppText>
+            </View>
+          </PressableScale>
+        )
+      })}
+    </ScrollView>
+  )
+}
 
 // New selection pops in: scale on a spring (320ms), opacity on ease-out (200ms).
 function PopIn({ children }) {
@@ -30,7 +61,8 @@ function PopIn({ children }) {
   return <Animated.View style={{ opacity: o, transform: [{ scale: s.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>{children}</Animated.View>
 }
 
-function Option({ starter, selected, unavailable, locked, onPress }) {
+// raised: EXP already earned with this line (shows its level and resumes where it was left)
+function Option({ starter, selected, unavailable, locked, raised, current, count, onPress }) {
   const { c, habitatOf } = useTheme()
   const h = habitatOf(starter.type)
   return (
@@ -45,9 +77,9 @@ function Option({ starter, selected, unavailable, locked, onPress }) {
       <View style={{ alignItems: 'center', gap: 8, opacity: unavailable && !locked ? 0.45 : 1 }}>
         <View
           style={{
-            width: 76,
-            height: 76,
-            borderRadius: 38,
+            width: count > 3 ? 64 : 76,
+            height: count > 3 ? 64 : 76,
+            borderRadius: count > 3 ? 32 : 38,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: selected ? h.disc : c.sunken,
@@ -55,7 +87,7 @@ function Option({ starter, selected, unavailable, locked, onPress }) {
             borderColor: selected ? h.accent : 'transparent',
           }}
         >
-          <PokemonSprite id={starter.ids[0]} fit={54} maxScale={1.3} centered tint={locked ? c.ink3 : undefined} style={locked ? { opacity: 0.45 } : null} />
+          <PokemonSprite id={starter.ids[0]} fit={count > 3 ? 46 : 54} maxScale={1.3} centered tint={locked ? c.ink3 : undefined} style={locked ? { opacity: 0.45 } : null} />
           {locked && (
             <View style={{ position: 'absolute', bottom: -2, right: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: c.inverse, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="lock-closed" size={13} color={c.onInverse} />
@@ -67,7 +99,7 @@ function Option({ starter, selected, unavailable, locked, onPress }) {
             {starter.names[0]}
           </AppText>
           <AppText role="hud" style={{ color: selected && !locked ? h.accentInk : c.ink3 }}>
-            {locked ? 'Locked' : unavailable ? 'Raised' : starter.type}
+            {locked ? 'Locked' : current ? 'Current' : raised ? `Lv${raised}` : starter.type}
           </AppText>
         </View>
       </View>
@@ -75,7 +107,7 @@ function Option({ starter, selected, unavailable, locked, onPress }) {
   )
 }
 
-function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailable, isLocked }) {
+function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailable, isLocked, levelOf }) {
   const insets = useSafeAreaInsets()
   const [stage, setStage] = useState(0)
   const region = REGIONS.find((r) => r.key === regionKey)
@@ -128,7 +160,7 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
         <AppText tone="ink2">It grows with every focus session and every task you finish.</AppText>
       </View>
 
-      <Segmented label="Region" options={REGION_OPTIONS} value={regionKey} onChange={changeRegion} />
+      <RegionTabs value={regionKey} onChange={changeRegion} isLocked={isLocked} />
 
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setStage(e.nativeEvent.layout.height)}>
         {stage > 0 && (
@@ -140,14 +172,24 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {region.starters.map((s, i) => (
-          <Option key={s.key} starter={s} selected={picked === i} locked={locked} unavailable={locked || isUnavailable(s)} onPress={() => pick(i)} />
+          <Option
+            key={s.key}
+            starter={s}
+            selected={picked === i}
+            locked={locked}
+            unavailable={locked || isUnavailable(s)}
+            current={isUnavailable(s)}
+            raised={levelOf(s)}
+            count={region.starters.length}
+            onPress={() => pick(i)}
+          />
         ))}
       </View>
 
       <Button
         size="large"
         icon={locked ? 'lock-closed' : undefined}
-        title={locked ? region.unlock.hint : `Choose ${starter.names[0]}`}
+        title={locked ? region.unlock.hint : levelOf(starter) ? `Continue with ${starter.names[0]}` : `Choose ${starter.names[0]}`}
         disabled={locked || isUnavailable(starter)}
         feedback="select"
         onPress={() => choosePartner(regionKey, picked)}
@@ -159,8 +201,10 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
 // The accent follows whichever starter is highlighted, so the button previews the partner's colour.
 export function ChooserScreen({ next = false }) {
   const state = useGameState()
-  const { mastered, partner } = state
-  const isUnavailable = (s) => next && (mastered.includes(s.key) || (partner?.region === s.region && partner?.index === s.index))
+  const { partner, roster, mastered } = state
+  // Only the current partner can't be picked. Lines raised before can be: they resume with their saved EXP.
+  const isUnavailable = (s) => next && partner?.region === s.region && partner?.index === s.index
+  const levelOf = (s) => (roster[s.key] || mastered.includes(s.key) ? levelFor(roster[s.key] ?? 15 * 50) : 0)
   const isLocked = (region) => isRegionLocked(region, state)
   const [regionKey, setRegionKey] = useState('kanto')
   const [picked, setPicked] = useState(() => {
@@ -178,6 +222,7 @@ export function ChooserScreen({ next = false }) {
         setPicked={setPicked}
         isUnavailable={isUnavailable}
         isLocked={isLocked}
+        levelOf={levelOf}
       />
     </ThemeProvider>
   )

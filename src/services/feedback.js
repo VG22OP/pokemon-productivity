@@ -12,6 +12,11 @@ const POKE_HAPTIC = {
   electric: Haptics.ImpactFeedbackStyle.Rigid,
   rock: Haptics.ImpactFeedbackStyle.Heavy,
   ghost: Haptics.ImpactFeedbackStyle.Soft,
+  flying: Haptics.ImpactFeedbackStyle.Light,
+  dragon: Haptics.ImpactFeedbackStyle.Heavy,
+  psychic: Haptics.ImpactFeedbackStyle.Soft,
+  fighting: Haptics.ImpactFeedbackStyle.Rigid,
+  dark: Haptics.ImpactFeedbackStyle.Medium,
 }
 
 export const feedback = {

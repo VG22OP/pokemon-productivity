@@ -4,7 +4,8 @@ import { useTheme } from '../../theme/ThemeContext'
 import { motion, radius } from '../../theme/tokens'
 import { formatMinutes } from '../../data/analytics'
 import { AppText } from '../ui/AppText'
-import { PokemonSprite } from '../pokemon/PokemonSprite'
+import { Avatar, avatarOf } from '../ui/Avatar'
+import { leagueFor } from '../../data/leagues'
 import { Sparkles } from '../ui/Sparkles'
 
 // Top three on blocks of different heights (2nd · 1st · 3rd). Blocks rise on staggered
@@ -29,7 +30,7 @@ function Step({ entry, place, index }) {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }} accessibilityLabel={`Rank ${place + 1}, ${entry.username}, ${formatMinutes(entry.minutes)}`}>
       <Animated.View style={{ alignItems: 'center', opacity: drop, transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }) }] }}>
-        {entry.partnerSpecies ? <PokemonSprite id={entry.partnerSpecies} fit={place === 0 ? 78 : 62} maxScale={1.6} grow centered="x" /> : null}
+        <Avatar id={avatarOf(entry)} size={place === 0 ? 84 : 66} ring={leagueFor(entry.minutes).color} />
         {place === 0 && <Sparkles count={8} radius={50} color={h.accent} mode="twinkle" />}
       </Animated.View>
       <View style={{ alignItems: 'center', paddingVertical: 8, gap: 2, alignSelf: 'stretch' }}>

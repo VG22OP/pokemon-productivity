@@ -3,9 +3,13 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePokemon } from '../hooks/usePokemon'
-import { useGameState, startTimer, pauseTimer, resetTimer, setMode, setCompanion } from '../store/game'
+import { useShallow } from 'zustand/react/shallow'
+import { useGame, startTimer, pauseTimer, resetTimer, setMode, setCompanion, setModeMinutes, timerTotal } from '../store/game'
 import { useUi, openChooser, openSettings } from '../store/ui'
-import { MODES, XP_PER_LEVEL, species } from '../data/pokemon'
+import { megaStatus } from '../logic/rules'
+import { MODES, MODE_LIMITS, XP_PER_LEVEL, species } from '../data/pokemon'
+import { shortDate } from '../data/time'
+import { DurationStepper } from '../components/focus/DurationStepper'
 import { dexNumber } from '../data/sprites'
 import { ThemeProvider, useTheme } from '../theme/ThemeContext'
 import { AppText } from '../components/ui/AppText'
@@ -33,7 +37,7 @@ function useNow(active) {
   return now
 }
 
-const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+const today = () => shortDate(Date.now()).toUpperCase() // IST, like the rest of the day logic
 
 function HabitatHeader({ top, streakDays, dexId, companionName }) {
   const { c, h } = useTheme()
@@ -79,15 +83,16 @@ function HabitatHeader({ top, streakDays, dexId, companionName }) {
 export function FocusScreen() {
   const insets = useSafeAreaInsets()
   const { height: screenH } = useWindowDimensions()
-  const { timer, companion } = useGameState()
-  const { attackKey, levelKey } = useUi()
-  const { line, stage, name, level, xpIntoLevel, streakDays, dailySessions, questClaimed, isMastered } = usePokemon()
+  const { timer, companion, settings, partner } = useGame(useShallow((g) => ({ timer: g.timer, companion: g.companion, settings: g.settings, partner: g.partner })))
+  const mega = megaStatus(partner)
+  const { attackKey, levelKey, reactKey } = useUi(useShallow((u) => ({ attackKey: u.attackKey, levelKey: u.levelKey, reactKey: u.reactKey })))
+  const { line, stage, name, level, xpIntoLevel, streakDays, dailySessions, dailyGoal, questClaimed, canMoveOn } = usePokemon()
   // A companion from the Pokédex takes the partner's place in the habitat (EXP still goes to the partner).
   const buddy = companion ? species(companion) : null
   const shown = buddy ?? { line, stage, name, type: line.type }
   const now = useNow(timer.running)
 
-  const total = MODES[timer.mode].minutes * 60000
+  const total = timerTotal(timer)
   const remaining = timer.running ? Math.max(0, timer.endsAt - now) : timer.left
   const fresh = !timer.running && remaining === total
   // No scrolling: the controls keep their natural height and the habitat fills what's left.
@@ -95,10 +100,21 @@ export function FocusScreen() {
   const compact = screenH < 780
   const gap = compact ? 12 : 18
   const [habitatH, setHabitatH] = useState(0)
-  // while the clock runs the partner trains (focus) or naps (break)
-  const activity = !timer.running ? 'idle' : timer.mode === 'focus' ? 'training' : 'resting'
-  const caption =
-    activity === 'training' ? `${shown.name} is training hard` : activity === 'resting' ? `${shown.name} is taking a nap` : MODES[timer.mode].caption
+  // The Pokémon follows the timer mode, never a separate flag: in a break (short or long, running or
+  // not) it sleeps with its eyes closed; in focus it trains while the clock runs and wanders otherwise.
+  const onBreak = timer.mode !== 'focus'
+  const activity = onBreak ? 'resting' : timer.running ? 'training' : 'idle'
+  // the length can be changed only before a session has started
+  const adjustable = fresh
+  const caption = adjustable ? (
+    <DurationStepper mode={timer.mode} minutes={settings[MODE_LIMITS[timer.mode].key]} onChange={(n) => setModeMinutes(timer.mode, n)} />
+  ) : onBreak ? (
+    timer.running ? `${shown.name} is taking a nap` : MODES[timer.mode].caption
+  ) : timer.running ? (
+    `${shown.name} is training hard`
+  ) : (
+    `${Math.round(total / 60000)} min focus · paused`
+  )
 
   return (
     <View style={{ flex: 1 }}>
@@ -113,6 +129,7 @@ export function FocusScreen() {
               topClear={insets.top + 56}
               attackKey={attackKey}
               levelKey={buddy ? undefined : levelKey}
+              reactKey={reactKey}
               activity={activity}
               session={fresh ? null : { remaining, total, label: formatClock(remaining) }}
             >
@@ -126,23 +143,32 @@ export function FocusScreen() {
         <Reveal index={0} style={{ gap: 10 }}>
           <View style={styles.nameRow}>
             <AppText role="name" fit style={{ flexShrink: 1 }}>
-              {name}
+              {shown.name}
             </AppText>
-            <AppText role="hudLarge" tone="ink2">
-              Lv{level}
+            {/* the EXP bar belongs to the partner: with a companion out, say whose level this is */}
+            <AppText role="hudLarge" tone="ink2" fit style={{ flexShrink: 1 }}>
+              {buddy ? `${name} Lv${level}` : `Lv${level}`}
             </AppText>
           </View>
           <ExpBar value={xpIntoLevel / XP_PER_LEVEL} />
         </Reveal>
 
-        {isMastered && (
+        {canMoveOn && (
           <Reveal index={1}>
-            <Button title="Fully raised · Choose next partner" icon="add" variant="secondary" onPress={openChooser} feedback="select" />
+            <Button title="Fully evolved · Choose next partner" icon="add" variant="secondary" onPress={openChooser} feedback="select" />
+          </Reveal>
+        )}
+
+        {mega.capable && mega.atFinalForm && !mega.active && (
+          <Reveal index={1}>
+            <AppText role="caption" tone="ink2" style={{ textAlign: 'center' }}>
+              {`${mega.name} awaits. It Mega Evolves on its own at Lv${mega.requiredLevel} · ${mega.expToGo} EXP to go`}
+            </AppText>
           </Reveal>
         )}
 
         <Reveal index={1}>
-          <DailyQuest sessions={dailySessions} claimed={questClaimed} compact={compact} />
+          <DailyQuest sessions={dailySessions} goal={dailyGoal} claimed={questClaimed} compact={compact} />
         </Reveal>
 
         <Reveal index={2} style={{ gap }}>

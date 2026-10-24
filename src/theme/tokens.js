@@ -111,6 +111,26 @@ export const habitats = {
     light: { accent: '#7D6E5B', accentInk: '#584C3E', soft: 'rgba(125, 110, 91, 0.12)', disc: '#EAE4DA', fx: ['#8C7B66', '#B5A48C', '#E2D8C6'] },
     dark: { accent: '#A8977F', accentInk: '#D2C4AE', soft: 'rgba(168, 151, 127, 0.14)', disc: '#221F1A', fx: ['#A8977F', '#7D6E5B', '#D9CDB8'] },
   },
+  flying: {
+    light: { accent: '#5C73D6', accentInk: '#3D4FA3', soft: 'rgba(92, 115, 214, 0.10)', disc: '#E0E5F8', fx: ['#7088E0', '#A9B8F0', '#EEF1FF'] },
+    dark: { accent: '#8FA7F0', accentInk: '#C3D0F8', soft: 'rgba(143, 167, 240, 0.14)', disc: '#171B2B', fx: ['#8FA7F0', '#5E78D0', '#DCE4FF'] },
+  },
+  dragon: {
+    light: { accent: '#1E9AA3', accentInk: '#146D74', soft: 'rgba(30, 154, 163, 0.10)', disc: '#D5EEF0', fx: ['#2BB0BA', '#78D0D6', '#E4F8F9'] },
+    dark: { accent: '#3CBFC8', accentInk: '#8CE0E5', soft: 'rgba(60, 191, 200, 0.14)', disc: '#13262A', fx: ['#3CBFC8', '#1E8D95', '#C9F3F6'] },
+  },
+  psychic: {
+    light: { accent: '#D14A82', accentInk: '#9C2F5E', soft: 'rgba(209, 74, 130, 0.10)', disc: '#F7DFEA', fx: ['#D9608F', '#EE9DBA', '#FFE8F1'] },
+    dark: { accent: '#F06FA0', accentInk: '#F8B2CC', soft: 'rgba(240, 111, 160, 0.14)', disc: '#2B1823', fx: ['#F06FA0', '#C24478', '#FFD5E5'] },
+  },
+  fighting: {
+    light: { accent: '#C23B40', accentInk: '#8F2529', soft: 'rgba(194, 59, 64, 0.10)', disc: '#F5DCDC', fx: ['#D24A4F', '#E88A8D', '#FFE4E4'] },
+    dark: { accent: '#E0575B', accentInk: '#F5A3A5', soft: 'rgba(224, 87, 91, 0.14)', disc: '#2A1616', fx: ['#E0575B', '#B03338', '#FFD0D1'] },
+  },
+  dark: {
+    light: { accent: '#5E6678', accentInk: '#3E4556', soft: 'rgba(94, 102, 120, 0.12)', disc: '#E2E4EA', fx: ['#6B7388', '#9AA2B6', '#DADDE6'] },
+    dark: { accent: '#8A93A8', accentInk: '#BFC5D4', soft: 'rgba(138, 147, 168, 0.14)', disc: '#1B1D24', fx: ['#8A93A8', '#5A6176', '#D2D7E3'] },
+  },
 }
 
 // Two-layer shadow: tight contact edge + soft ambient, single top-down light.

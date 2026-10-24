@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useGame, addTask, toggleTask, removeTask } from '../store/game'
-import { XP_TASK, getLine, levelFor, stageFor } from '../data/pokemon'
+import { XP_TASK, MAX_ACTIVE_TASKS, getLine, levelFor, stageFor } from '../data/pokemon'
+import { localDayKey } from '../data/analytics'
 import { useTheme } from '../theme/ThemeContext'
 import { AppText } from '../components/ui/AppText'
 import { SectionLabel } from '../components/ui/SectionLabel'
@@ -14,6 +15,7 @@ import { TaskRow } from '../components/tasks/TaskRow'
 // Narrow subscriptions: this screen re-renders when the task list changes, not on every
 // EXP, streak or timer update elsewhere in the store.
 const selectTasks = (s) => s.tasks
+const selectAddedToday = (s) => (s.daily.day === localDayKey(Date.now()) ? s.daily.tasksAdded ?? 0 : 0)
 const selectPartnerName = (s) => {
   if (!s.partner) return ''
   const line = getLine(s.partner.region, s.partner.index)
@@ -34,7 +36,7 @@ function TaskList({ label, tasks }) {
   )
 }
 
-function EmptyState({ name }) {
+function EmptyState({ name, added }) {
   const { c, h } = useTheme()
   return (
     <View style={{ alignItems: 'center', gap: 16, paddingVertical: 32 }}>
@@ -44,7 +46,7 @@ function EmptyState({ name }) {
       <View style={{ alignItems: 'center', gap: 6, maxWidth: 280 }}>
         <AppText role="heading">Nothing on your list</AppText>
         <AppText tone="ink2" style={{ textAlign: 'center' }}>
-          Add what you want to get done today. {name} gains {XP_TASK} EXP for each one you finish.
+          {added} of {MAX_ACTIVE_TASKS} added today · {name} earns {XP_TASK} EXP for every task done.
         </AppText>
       </View>
     </View>
@@ -56,16 +58,18 @@ export function TasksScreen() {
   const name = useGame(selectPartnerName)
   const open = useMemo(() => tasks.filter((t) => !t.done), [tasks])
   const done = useMemo(() => tasks.filter((t) => t.done), [tasks])
+  const addedToday = useGame(selectAddedToday)
+  const subtitle = `Maximum tasks added per day = ${MAX_ACTIVE_TASKS}`
 
   return (
-    <Screen title="Tasks" subtitle={open.length ? `${open.length} to go · ${XP_TASK} EXP each` : `${XP_TASK} EXP for every task you finish`} keyboard>
+    <Screen title="Tasks" subtitle={subtitle} keyboard>
       <Reveal index={1}>
-        <TaskInput onAdd={addTask} />
+        <TaskInput onAdd={addTask} full={addedToday >= MAX_ACTIVE_TASKS} added={addedToday} />
       </Reveal>
 
       {tasks.length === 0 ? (
         <Reveal index={2}>
-          <EmptyState name={name} />
+          <EmptyState name={name} added={addedToday} />
         </Reveal>
       ) : (
         <View style={{ gap: 24 }}>

@@ -6,7 +6,10 @@ import { useGameState } from '../store/game'
 import { useAccount, signOut } from '../store/account'
 import { openSettings } from '../store/ui'
 import { usePokemon } from '../hooks/usePokemon'
-import { computeAnalytics, formatMinutes } from '../data/analytics'
+import { useWeekMinutes } from '../hooks/useWeekMinutes'
+import { computeAnalytics, formatMinutes, formatTotalTime, focusByHour } from '../data/analytics'
+import { earnedLeagues, LEAGUES } from '../data/leagues'
+import { STREAK_BONUS_CAP } from '../data/pokemon'
 import { useTheme } from '../theme/ThemeContext'
 import { radius } from '../theme/tokens'
 import { AppText } from '../components/ui/AppText'
@@ -14,102 +17,157 @@ import { PressableScale } from '../components/ui/PressableScale'
 import { Reveal } from '../components/ui/Reveal'
 import { SectionLabel } from '../components/ui/SectionLabel'
 import { GUTTER, SECTION_GAP } from '../components/ui/Screen'
-import { PokemonSprite } from '../components/pokemon/PokemonSprite'
+import { ProfileCard } from '../components/profile/ProfileCard'
+import { ShieldShelf } from '../components/profile/ShieldShelf'
 import { FocusBars } from '../components/profile/FocusBars'
-import { ActivityGrid } from '../components/profile/ActivityGrid'
+import { Heatmap } from '../components/profile/Heatmap'
+import { FocusHours } from '../components/profile/FocusHours'
+import { SignOutButton } from '../components/profile/SignOutButton'
 
 function Panel({ children, style }) {
   const { c } = useTheme()
   return <View style={[{ borderRadius: radius.panel, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.lineStrong, padding: 16 }, style]}>{children}</View>
 }
 
-function Insight({ icon, title, value, last }) {
+// Small uniform card: icon, a big value, its unit, and what it measures.
+function StatCard({ icon, value, unit, label }) {
   const { c } = useTheme()
   return (
-    <View style={[styles.insight, { borderBottomColor: c.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
+    <View style={[styles.stat, { backgroundColor: c.surface, borderColor: c.lineStrong }]} accessibilityLabel={`${label}: ${value} ${unit}`}>
       <View style={[styles.icon, { backgroundColor: c.sunken }]}>
         <Ionicons name={icon} size={17} color={c.ink} />
       </View>
-      <AppText role="label" tone="ink2" fit style={{ flex: 1 }}>
-        {title}
-      </AppText>
-      <AppText role="bodyStrong" style={{ flexShrink: 1, textAlign: 'right' }}>
-        {value}
+      <View style={{ gap: 2 }}>
+        <AppText role="stat" fit style={{ fontSize: 22, lineHeight: 26 }}>
+          {value}
+        </AppText>
+        <AppText role="caption" tone="ink2" fit>
+          {unit}
+        </AppText>
+      </View>
+      <AppText role="hud" tone="ink3" fit>
+        {label}
       </AppText>
     </View>
   )
 }
 
-function LinkRow({ icon, title, detail, onPress, tone, last }) {
-  const { c } = useTheme()
+// The streak gets the wide card: the flame and day count, the best run, the last seven days as dots,
+// and what the streak is worth (the bonus EXP on full-length sessions, +1 per day up to +10).
+function StreakCard({ days, best, week }) {
+  const { c, h } = useTheme()
+  const live = days > 0
+  const bonus = Math.min(days, STREAK_BONUS_CAP)
+  const active = week.filter((d) => d.minutes > 0).length
   return (
-    <PressableScale onPress={onPress} label={title} scaleTo={0.98}>
-      <View style={[styles.insight, { borderBottomColor: c.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
-        <View style={[styles.icon, { backgroundColor: c.sunken }]}>
-          <Ionicons name={icon} size={17} color={tone === 'danger' ? c.danger : c.ink} />
+    <View style={[styles.streak, { backgroundColor: live ? h.soft : c.surface, borderColor: live ? 'transparent' : c.lineStrong }]} accessibilityLabel={`${days} day streak, best ${best}`}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={[styles.flame, { backgroundColor: live ? h.accent : c.sunken }]}>
+          <Ionicons name="flame" size={30} color={live ? '#FFFFFF' : c.ink3} />
         </View>
-        <AppText role="bodyStrong" tone={tone ?? 'ink'} style={{ flex: 1 }}>
-          {title}
-        </AppText>
-        {detail ? (
-          <AppText role="hud" tone="ink3">
-            {detail}
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText role="stat" fit>
+            {days} day{days === 1 ? '' : 's'}
           </AppText>
-        ) : null}
-        <Ionicons name="chevron-forward" size={18} color={c.ink3} />
+          <AppText role="label" tone="ink2" fit>
+            {live ? 'Current streak' : 'Finish a session to start one'}
+          </AppText>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <AppText role="hudLarge" tone="ink3">
+            Best
+          </AppText>
+          <AppText role="heading">{best} days</AppText>
+        </View>
       </View>
-    </PressableScale>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {week.map((d, i) => (
+            <View key={i} style={{ alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: d.minutes > 0 ? h.accent : c.sunken, borderWidth: d.isToday ? 1.5 : 0, borderColor: c.ink }}>
+                {d.minutes > 0 && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+              </View>
+              <AppText role="caption" tone={d.isToday ? 'ink' : 'ink3'}>
+                {d.label}
+              </AppText>
+            </View>
+          ))}
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          {live && bonus >= 2 ? (
+            <AppText role="label" style={{ color: h.accentInk }}>
+              {`+${bonus} EXP per session`}
+            </AppText>
+          ) : null}
+          <AppText role="caption" tone="ink3">
+            {active}/7 days this week
+          </AppText>
+        </View>
+      </View>
+    </View>
   )
 }
 
 export function ProfileScreen() {
   const insets = useSafeAreaInsets()
   const { c, h } = useTheme()
-  const { log, streak } = useGameState()
+  const { log, streak, settings, dex } = useGameState()
   const { profile } = useAccount()
   const { name, level, spriteId, streakDays } = usePokemon()
   const a = useMemo(() => computeAnalytics(log), [log])
+  const week = useWeekMinutes(a.thisWeek)
+  const hoursData = useMemo(() => focusByHour(log), [log])
 
   const since = profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : null
   const delta =
     a.delta === null ? (a.thisWeek ? 'Your first tracked week' : 'Finish a session to start') : `${a.delta >= 0 ? '▲' : '▼'} ${Math.abs(a.delta)}% vs last week`
 
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: insets.top + 16, paddingBottom: 32, gap: SECTION_GAP }} showsVerticalScrollIndicator={false}>
-      <Reveal index={0} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: h.disc, alignItems: 'center', justifyContent: 'center' }}>
-          {spriteId ? <PokemonSprite id={spriteId} fit={44} maxScale={1.2} centered /> : null}
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText role="name" fit>
-            @{profile?.username ?? 'trainer'}
+    <ScrollView contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: insets.top + 12, paddingBottom: 32, gap: SECTION_GAP }} showsVerticalScrollIndicator={false}>
+      <Reveal index={0} style={{ gap: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <AppText role="hud" tone="ink3">
+            Profile
           </AppText>
-          <AppText role="caption" tone="ink3" fit>
-            {name} · Lv{level}
-            {since ? ` · since ${since}` : ''}
-          </AppText>
+          <PressableScale onPress={openSettings} label="Settings">
+            <View style={[styles.round, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
+              <Ionicons name="settings-outline" size={18} color={c.ink} />
+            </View>
+          </PressableScale>
         </View>
-        <PressableScale onPress={openSettings} label="Settings">
-          <View style={[styles.round, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
-            <Ionicons name="settings-outline" size={18} color={c.ink} />
-          </View>
-        </PressableScale>
+        <ProfileCard
+          username={profile?.username}
+          since={since}
+          avatarId={settings.avatar ?? spriteId}
+          partnerLine={`${name} · Lv${level}`}
+          minutes={week.minutes}
+          bestWeek={a.bestWeek}
+          owned={Object.keys(dex).length}
+        />
       </Reveal>
-
       <Reveal index={1}>
         <Panel style={{ gap: 4 }}>
-          <AppText role="hud" tone="ink3">
-            This week
-          </AppText>
-          <AppText role="timer" style={{ fontSize: 48, lineHeight: 52 }} fit>
-            {formatMinutes(a.thisWeek)}
-          </AppText>
-          <AppText role="label" style={{ color: a.delta !== null && a.delta < 0 ? c.ink2 : h.accentInk }}>
-            {delta}
-          </AppText>
-          <AppText role="caption" tone="ink3">
-            {a.sessionsThisWeek} sessions · {a.tasksThisWeek} tasks done
-          </AppText>
+          <View style={{ gap: 4 }}>
+            <AppText role="hud" tone="ink3">
+              This week
+            </AppText>
+            <AppText role="timer" style={{ fontSize: 48, lineHeight: 52 }} fit>
+              {formatMinutes(a.thisWeek)}
+            </AppText>
+            <AppText role="label" style={{ color: a.delta !== null && a.delta < 0 ? c.ink2 : h.accentInk }}>
+              {delta}
+            </AppText>
+            <AppText role="hud" tone="ink2">
+              {a.sessionsThisWeek} {a.sessionsThisWeek === 1 ? 'session' : 'sessions'} · {a.tasksThisWeek} {a.tasksThisWeek === 1 ? 'task' : 'tasks'} done
+            </AppText>
+          </View>
+        </Panel>
+      </Reveal>
+
+      <Reveal index={2} style={{ gap: 12 }}>
+        <SectionLabel right={`${earnedLeagues(Math.max(a.bestWeek, week.minutes)).length}/${LEAGUES.length} earned`}>Shields</SectionLabel>
+        <Panel>
+          <ShieldShelf bestWeek={a.bestWeek} thisWeek={week.minutes} />
         </Panel>
       </Reveal>
 
@@ -122,31 +180,33 @@ export function ProfileScreen() {
 
       <Reveal index={3} style={{ gap: 10 }}>
         <SectionLabel>Insights</SectionLabel>
-        <Panel style={{ paddingVertical: 4 }}>
-          <Insight icon="sunny-outline" title="Best time to focus" value={a.bestTime ? `${a.bestTime.label} · ${a.bestTime.share}%` : 'Needs 3 sessions'} />
-          <Insight icon="checkmark-done-outline" title="Finished · 30 days" value={a.completion === null ? 'Needs 3 sessions' : `${a.completion}%`} />
-          <Insight icon="flame-outline" title="Streak" value={`${streakDays} days · best ${streak.best}`} />
-          <Insight icon="time-outline" title="Total focus" value={formatMinutes(a.totalMinutes)} last />
-        </Panel>
+        <StreakCard days={streakDays} best={streak.best} week={a.days} />
+        <FocusHours data={hoursData} />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <StatCard icon="stats-chart-outline" value={formatMinutes(a.weeklyAverage)} unit="a day" label="Weekly average" />
+          <StatCard icon="flame" value={String(streakDays)} unit={streakDays === 1 ? 'day in a row' : 'days in a row'} label="Current streak" />
+          <StatCard icon="time-outline" value={formatTotalTime(a.totalMinutes)} unit="all time" label="Total focus" />
+        </View>
       </Reveal>
 
       <Reveal index={4} style={{ gap: 10 }}>
-        <SectionLabel right={`${a.activeDays}/28 days`}>Consistency</SectionLabel>
+        <SectionLabel right={`${a.heatmap.activeDays} active days`}>Consistency</SectionLabel>
         <Panel>
-          <ActivityGrid grid={a.grid} />
+          <Heatmap heatmap={a.heatmap} />
         </Panel>
       </Reveal>
 
       <Reveal index={5}>
-        <Panel style={{ paddingVertical: 4 }}>
-          <LinkRow icon="log-out-outline" title="Sign out" tone="danger" onPress={signOut} last />
-        </Panel>
+        <SignOutButton onPress={signOut} />
       </Reveal>
     </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
+  stat: { flex: 1, borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 12, minHeight: 138, justifyContent: 'space-between' },
+  streak: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 16 },
+  flame: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   insight: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10 },
   icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },

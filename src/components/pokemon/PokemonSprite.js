@@ -1,14 +1,7 @@
 import { Image } from 'expo-image'
 import { sprite } from '../../data/sprites'
 import { species } from '../../data/pokemon'
-
-// Share of the box per stage: [min, max]. Within its band a form keeps its natural proportion to
-// the line's biggest sprite; the bands don't overlap, so every evolution is drawn bigger.
-const STAGE_BAND = [
-  [0.55, 0.68],
-  [0.75, 0.86],
-  [1, 1],
-]
+import { growFraction } from '../../data/sizing'
 
 // Scale for a sprite: fit inside `fit` (px box), never above `maxScale`
 // so small sprites are not blown up into mush.
@@ -24,10 +17,8 @@ function growTarget(id, fit) {
   const info = species(id)
   if (!info || info.line.ids.length < 2) return null
   const dims = info.line.ids.map((x) => Math.max(sprite(x).w, sprite(x).h))
-  const biggest = Math.max(...dims)
-  const last = info.line.ids.length - 1
-  const band = STAGE_BAND[info.stage === last ? 2 : Math.min(info.stage, 1)]
-  return fit * Math.min(band[1], Math.max(band[0], dims[info.stage] / biggest))
+  const fraction = growFraction(dims, info.stage)
+  return fraction === null ? null : fit * fraction
 }
 
 export function spriteSize(id, fit, maxScale = 2.4, grow = false) {
@@ -43,7 +34,9 @@ export function spriteSize(id, fit, maxScale = 2.4, grow = false) {
 // centered: shift so the body's visual centre of mass (not the GIF canvas) sits in the middle —
 //   true for both axes (inside circles), 'x' for sideways only (where the feet must stay grounded).
 // grow: size within its evolution line (see growTarget) wherever a Pokémon stands on its own.
-export function PokemonSprite({ id, fit = 120, maxScale, tint, flip, centered, grow, style }) {
+// asleep: draw the species' closed-eye still (assets/pokemon/sleep, one per form, with the eyes painted
+//   out of the GIF's first frame) instead of the animated model. The body still breathes via the parent.
+export function PokemonSprite({ id, fit = 120, maxScale, tint, flip, centered, grow, asleep, style }) {
   const s = sprite(id)
   const size = spriteSize(id, fit, maxScale, grow)
   const [cx, cy] = s.c ?? [0.5, 0.5]
@@ -57,7 +50,7 @@ export function PokemonSprite({ id, fit = 120, maxScale, tint, flip, centered, g
 
   return (
     <Image
-      source={s.src}
+      source={asleep && s.sleep ? s.sleep : s.src}
       style={[size, transform.length ? { transform } : null, style]}
       contentFit="contain"
       tintColor={tint}

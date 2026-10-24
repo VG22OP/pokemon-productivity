@@ -32,6 +32,7 @@ leaderboard.get('/', optionalUser, async (c) => {
       userId: profiles.userId,
       username: profiles.username,
       partnerSpecies: profiles.partnerSpecies,
+      avatarSpecies: profiles.avatarSpecies,
       partnerName: profiles.partnerName,
       partnerLevel: profiles.partnerLevel,
       minutes: sql<number>`coalesce(sum(${focusSessions.minutes}), 0)::int`.as('minutes'),

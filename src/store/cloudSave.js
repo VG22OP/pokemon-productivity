@@ -4,13 +4,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { AppState } from 'react-native'
 import { api } from '../services/api'
 import { useGame, resetGame } from './game'
+import { intent } from './intent'
+import { isTestMode, testModeReady } from '../dev/testMode'
+import { SYNC_KEYS, adoptFromCloud, progressScore } from '../logic/save'
 
 // Cloud save: the whole game (minus the device-local timer and upload queue) lives on the
 // trainer's account. Pushed a few seconds after progress and when the app is backgrounded;
 // pulled on sign-in. The server's `rev` stops a stale phone from overwriting newer progress;
 // if two phones both changed, the save with more progress wins, so a level is never lost.
+//
+// Safety rules (see also server/src/routes/save.ts):
+//  - Every push names the revision it is based on; the server refuses (409) a write built on an older one,
+//    and this device then adopts the newer save unless its own has more progress.
+//  - A save with no partner never replaces one that has a partner, unless the trainer pressed
+//    "Reset app" (`intent.reset`).
+//  - Fields a save predates are filled with defaults on this device; they are never sent as "erase".
 
-const SYNC_KEYS = ['partner', 'companion', 'mastered', 'dex', 'tasks', 'streak', 'daily', 'settings', 'log']
 const PUSH_DELAY = 3000
 
 // ownerId: whose game is on this device · rev: last revision synced · dirty: local changes not yet pushed
@@ -28,14 +37,10 @@ const snapshot = () => {
   return Object.fromEntries(SYNC_KEYS.map((k) => [k, s[k]]))
 }
 
-// Rough "how far along" measure, used only to settle a two-device conflict.
-const progress = (d) =>
-  (d?.partner?.xp ?? 0) + (d?.mastered?.length ?? 0) * 1000 + Object.keys(d?.dex ?? {}).length * 20 + (d?.log?.length ?? 0) * 0.1
-
 let applying = false
 function adopt(save) {
   applying = true
-  useGame.setState(Object.fromEntries(SYNC_KEYS.filter((k) => k in save.data).map((k) => [k, save.data[k]])))
+  useGame.setState(adoptFromCloud(save.data))
   applying = false
   setMeta({ rev: save.rev, dirty: false })
 }
@@ -48,10 +53,13 @@ async function push() {
   clearTimeout(timer)
   timer = null
   if (!active || !meta().dirty) return
+  await testModeReady
+  if (isTestMode()) return // DEV test mode: test progress must never reach the account
   if (pushing) return pushing
   pushing = (async () => {
     try {
-      const { rev } = await api.putSave(snapshot(), meta().rev)
+      const { rev } = await api.putSave(snapshot(), meta().rev, intent.reset)
+      intent.reset = false
       setMeta({ rev, dirty: false })
     } catch (e) {
       if (e.status === 409) await reconcile(e.data?.save ?? null)
@@ -69,7 +77,7 @@ async function reconcile(server) {
     setMeta({ rev: null }) // the cloud save is gone: re-create it from this device
     return push()
   }
-  if (!meta().dirty || progress(server.data) > progress(snapshot())) {
+  if (!meta().dirty || progressScore(server.data) > progressScore(snapshot())) {
     adopt(server)
     return
   }
@@ -106,13 +114,15 @@ export async function syncOnSignIn(userId) {
     // first sync on this device: whatever was played here counts as this trainer's progress
     setMeta({ ownerId: userId, rev: null, dirty: !!useGame.getState().partner })
   }
-  active = true
 
+  active = true
   let server = null
   try {
     server = (await api.getSave()).save
   } catch {
-    return // offline: keep playing locally, it syncs on the next foreground
+    // offline: keep playing locally. A later push carries the last synced revision (or none), so if the
+    // cloud has moved on the server answers 409 and reconcile() adopts the newer save instead of overwriting it.
+    return
   }
   if (!server) return push()
   if (server.rev !== meta().rev) return reconcile(server)

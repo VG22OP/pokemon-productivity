@@ -2,7 +2,8 @@ import { create } from 'zustand'
 
 // Transient UI state (never persisted).
 // moments: full-screen reward beats (evolve / mastered), shown one at a time in order.
-const initialUi = () => ({ toasts: [], attackKey: 0, levelKey: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null })
+// heldXp: EXP already saved but not yet shown, so the bar fills after the attack instead of before it.
+const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false })
 
 export const useUi = create(initialUi)
 
@@ -17,9 +18,19 @@ export function toast(text) {
 }
 export const dismissToast = (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) })
 
+// ---- music (daily-goal song): true while a track plays, so the Stop pill can show ----
+export const setMusicPlaying = (music) => set({ music })
+
 // ---- in-place celebrations ----
 export const triggerAttack = () => set({ attackKey: get().attackKey + 1 })
 export const triggerLevelUp = () => set({ levelKey: get().levelKey + 1 })
+export const triggerReact = () => set({ reactKey: get().reactKey + 1 })
+
+// Hide `amount` EXP from the bar for `ms`. A plain timer releases it, so it can't get stuck if an animation doesn't finish.
+export function holdXp(amount, ms) {
+  set({ heldXp: get().heldXp + amount })
+  setTimeout(() => set({ heldXp: Math.max(0, get().heldXp - amount) }), ms)
+}
 
 // ---- moments ----
 function activateNext() {
@@ -52,6 +63,9 @@ export const closeSettings = () => set({ settings: false })
 // ---- Pokédex entry (full view of one unlocked Pokémon) ----
 export const openDexEntry = (id) => set({ dexEntry: id })
 export const closeDexEntry = () => set({ dexEntry: null })
+
+export const openAvatarPicker = () => set({ avatarPicker: true })
+export const closeAvatarPicker = () => set({ avatarPicker: false })
 
 // ---- friends page (opened from Ranks) ----
 export const openFriends = () => set({ friends: true })

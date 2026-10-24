@@ -7,6 +7,7 @@ import { feedback } from '../../services/feedback'
 import { Sparkles } from '../ui/Sparkles'
 import { PokemonSprite, spriteSize } from './PokemonSprite'
 import { AttackEffect } from './AttackEffect'
+import { moveFor } from '../../data/moves'
 import { Aura, HeadGauge, Hill, Zzz } from './HabitatFx'
 import { TapBurst, tapReaction, tapHops } from './TapBurst'
 
@@ -31,7 +32,10 @@ const rand = (a, b) => a + Math.random() * (b - a)
 
 // session: { remaining, total, label } while a timer is in progress, shown as a gauge over the head.
 // topClear: px at the top kept free for the overlaid header (status bar + date/streak row).
-export function Habitat({ line, stage, height, attackKey, levelKey, activity = 'idle', session, topClear = 0, children }) {
+// reactKey: a focus session just ended: it hops and cheers before it attacks.
+// asleep is derived from `activity`: a break (timer mode short/long) is 'resting', and a resting Pokémon
+// is drawn from its closed-eye sprite, so the eyes follow the timer mode and cannot disagree with it.
+export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, activity = 'idle', session, topClear = 0, children }) {
   const { h } = useTheme()
   const reduced = useReducedMotion()
   const id = line.ids[stage]
@@ -59,6 +63,11 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
   const mode = useRef(activity)
   const lastAttack = useRef(attackKey)
   const lastLevel = useRef(levelKey)
+  const lastReact = useRef(reactKey)
+  const lungeX = useRef(new Animated.Value(0)).current
+  const asleep = activity === 'resting'
+  // A Mega form is always charged up: a standing aura and frequent sparkles, stronger still while training.
+  const mega = !!line.mega && stage >= line.stages.length
   mode.current = activity
 
   useEffect(() => {
@@ -149,10 +158,10 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
 
   // training sparkles every few seconds
   useEffect(() => {
-    if (activity !== 'training' || reduced) return
-    const iv = setInterval(() => setBurst((b) => b + 1), 4500)
+    if ((activity !== 'training' && !(mega && activity !== 'resting')) || reduced) return
+    const iv = setInterval(() => setBurst((b) => b + 1), mega ? 2200 : 4500)
     return () => clearInterval(iv)
-  }, [activity, reduced])
+  }, [activity, reduced, mega])
 
   // resting: slow, deep breathing
   useEffect(() => {
@@ -175,13 +184,24 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
     if (attackKey === undefined || attackKey === lastAttack.current || !width) return
     lastAttack.current = attackKey
     busy.current = true
+    feedback.cry(id) // it calls out its own cry as it attacks
     x.stopAnimation()
     setWalking(false)
     const dir = xNow.current + size.width / 2 < width / 2 ? 1 : -1
     setFacing(dir)
     const mouthX = xNow.current + size.width / 2 + dir * size.width * 0.3
-    setAttack({ origin: { x: mouthX, y: height - ground - size.height * 0.55 }, dir, reach: dir > 0 ? width - mouthX - 12 : mouthX - 12 })
-  }, [attackKey, width, size, height, ground, x])
+    const reach = dir > 0 ? width - mouthX - 12 : mouthX - 12
+    // a lunging move (Iron Tail, Bite…) carries the Pokémon forward and back; the mark lands in front of it
+    const lungeDist = moveFor(line.type, stage).fx.kind === 'lunge' ? Math.max(0, Math.min(120, reach - 60)) : 0
+    setAttack({ origin: { x: mouthX, y: height - ground - size.height * 0.55 }, dir, reach, groundDy: size.height * 0.55, lungeDist })
+    if (lungeDist) {
+      Animated.sequence([
+        Animated.timing(lungeX, { toValue: dir * lungeDist, duration: 220, easing: motion.ease.out, useNativeDriver: true }),
+        Animated.delay(260),
+        Animated.timing(lungeX, { toValue: 0, duration: 420, easing: motion.ease.spring, useNativeDriver: true }),
+      ]).start()
+    }
+  }, [attackKey, width, size, height, ground, x, line.type, stage, lungeX, id])
 
   useEffect(() => {
     if (levelKey === undefined || levelKey === lastLevel.current) return
@@ -189,6 +209,15 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
     setBurst((b) => b + 1)
     jump(1.3)
   }, [levelKey, jump])
+
+  // session complete: before the attack it hops and sparkles (its cry comes with the attack)
+  useEffect(() => {
+    if (reactKey === undefined || reactKey === lastReact.current) return
+    lastReact.current = reactKey
+    if (mode.current === 'resting') return
+    setBurst((b) => b + 1)
+    jump(1.2).then(() => jump(0.7))
+  }, [reactKey, jump])
 
   const onAttackDone = useCallback(() => {
     setAttack(null)
@@ -218,7 +247,7 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
 
       {width > 0 && (
         <Animated.View style={{ position: 'absolute', left: 0, bottom: ground, width: size.width, height: size.height, transform: [{ translateX: x }] }}>
-          {activity === 'training' && !reduced && <Aura size={big * 1.25} color={h.accent} />}
+          {(activity === 'training' || (mega && !asleep)) && !reduced && <Aura size={big * (mega ? 1.5 : 1.25)} color={h.accent} />}
           {session && (
             <View style={{ position: 'absolute', bottom: size.height + 14, left: -40, right: -40, alignItems: 'center' }}>
               <HeadGauge remaining={session.remaining} total={session.total} label={session.label} />
@@ -230,6 +259,7 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
                 transformOrigin: 'bottom',
                 transform: [
                   { perspective: 600 },
+                  { translateX: lungeX },
                   { translateY: hop.interpolate({ inputRange: [0, 1], outputRange: [0, -26] }) },
                   { translateY: pose.y },
                   { rotate: `${pose.r}deg` },
@@ -239,17 +269,19 @@ export function Habitat({ line, stage, height, attackKey, levelKey, activity = '
               }}
             >
               <Animated.View style={[{ transformOrigin: 'bottom' }, tapReaction(line.type, react)]}>
-                <PokemonSprite id={id} fit={fit} flip={facing > 0} grow />
+                <PokemonSprite id={id} fit={fit} flip={facing > 0} grow asleep={asleep} />
               </Animated.View>
             </Animated.View>
           </Pressable>
           {tapKey > 0 && <TapBurst type={line.type} playKey={tapKey} width={size.width} height={size.height} />}
           {activity === 'resting' && !reduced && <Zzz color={h.accentInk} />}
-          {burst > 0 && <Sparkles key={burst} playKey={burst} count={activity === 'training' ? 8 : 12} radius={big * 0.75} color={h.accent} />}
+          {burst > 0 && <Sparkles key={burst} playKey={burst} count={mega ? 16 : activity === 'training' ? 8 : 12} radius={big * (mega ? 0.95 : 0.75)} color={h.accent} />}
         </Animated.View>
       )}
 
-      {attack && <AttackEffect line={line} stage={stage} origin={attack.origin} dir={attack.dir} reach={attack.reach} onDone={onAttackDone} />}
+      {attack && (
+        <AttackEffect line={line} stage={stage} origin={attack.origin} dir={attack.dir} reach={attack.reach} groundDy={attack.groundDy} lungeDist={attack.lungeDist} mega={mega} onDone={onAttackDone} />
+      )}
     </View>
   )
 }

@@ -5,9 +5,9 @@ import { AppText } from './AppText'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius } from '../../theme/tokens'
 
-// Full-pill controls. variant: primary (habitat accent) | secondary (paper) | quiet (text only) | danger
+// Full-pill controls (shape="rounded": a rectangle with smooth corners). variant: primary (habitat accent) | secondary (paper) | quiet (text only) | danger
 // loading: shows a spinner in place of the icon and blocks presses (label stays, so width doesn't jump).
-export function Button({ title, icon, onPress, variant = 'primary', disabled, loading, size = 'default', containerStyle, feedback = 'tap' }) {
+export function Button({ title, icon, onPress, variant = 'primary', disabled, loading, size = 'default', shape = 'pill', containerStyle, feedback = 'tap' }) {
   const { c, h } = useTheme()
   const look = {
     primary: { bg: h.accent, border: 'transparent', text: '#FFFFFF' },
@@ -30,7 +30,7 @@ export function Button({ title, icon, onPress, variant = 'primary', disabled, lo
         style={{
           height,
           paddingHorizontal: size === 'large' ? 24 : 18,
-          borderRadius: radius.pill,
+          borderRadius: shape === 'rounded' ? 18 : radius.pill,
           backgroundColor: look.bg,
           borderWidth: 1,
           borderColor: look.border,

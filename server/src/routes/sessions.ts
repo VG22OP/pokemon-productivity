@@ -1,51 +1,54 @@
 import { Hono } from 'hono'
-import { and, eq, gte, lt } from 'drizzle-orm'
+import { and, eq, gte, lte } from 'drizzle-orm'
 import { db } from '../db/client'
 import { focusSessions } from '../db/schema'
 import { requireUser, type AuthVars } from '../auth'
-
-const SESSION_MINUTES = 25
-const MIN_GAP_MS = 24 * 60 * 1000 // two 25-min sessions can't end closer than this
-const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000 // offline uploads accepted for two weeks
+import { checkSession, overlaps, OVERLAP_WINDOW_MS, type Rejection, type SessionInput } from '../sessionRules'
 
 const sessions = new Hono<{ Variables: AuthVars }>()
 sessions.use('*', requireUser)
 
-// Accepts a batch from the device outbox. Each session must be a full 25-minute focus,
-// must not be in the future or older than two weeks, and must not overlap another one.
-// Returns the ids the client can drop from its outbox (accepted or permanently rejected).
+// Accepts a batch from the device outbox. Each session must be a whole number of minutes from 1 to 60,
+// not in the future or older than two weeks, and must not overlap another of this trainer's sessions.
+// (See sessionRules.ts for what that does and doesn't prove.) A session sent twice is stored once.
+// Returns the ids the client can drop from its outbox (accepted, duplicate, or permanently rejected).
 sessions.post('/', async (c) => {
   const userId = c.get('userId')!
-  const { sessions: batch } = await c.req.json<{ sessions: { id: string; endedAt: string; minutes: number }[] }>()
-  if (!Array.isArray(batch)) return c.json({ error: 'bad_request' }, 400)
+  const body = await c.req.json<{ sessions?: SessionInput[] }>().catch(() => null)
+  if (!body || !Array.isArray(body.sessions)) return c.json({ error: 'bad_request' }, 400)
   const now = Date.now()
   const done: string[] = []
+  const rejected: { id: string; reason: Rejection }[] = []
 
-  const sorted = [...batch].slice(0, 100).sort((a, b) => Date.parse(a.endedAt) - Date.parse(b.endedAt))
+  const sorted = [...body.sessions].slice(0, 100).sort((a, b) => Date.parse(String(a?.endedAt)) - Date.parse(String(b?.endedAt)))
   for (const s of sorted) {
-    const ended = Date.parse(s.endedAt)
-    const valid =
-      typeof s.id === 'string' &&
-      /^[0-9a-f-]{36}$/i.test(s.id) &&
-      s.minutes === SESSION_MINUTES &&
-      Number.isFinite(ended) &&
-      ended <= now + 2 * 60 * 1000 &&
-      ended >= now - MAX_AGE_MS
-    if (!valid) {
-      done.push(s.id)
+    const id = typeof s?.id === 'string' ? s.id : ''
+    const reason = checkSession(s ?? {}, now)
+    if (reason) {
+      if (id) done.push(id)
+      rejected.push({ id, reason })
       continue
     }
+    const ended = Date.parse(s.endedAt as string)
+    const minutes = s.minutes as number
+
     const near = await db
-      .select({ id: focusSessions.id })
+      .select({ id: focusSessions.id, endedAt: focusSessions.endedAt, minutes: focusSessions.minutes })
       .from(focusSessions)
-      .where(and(eq(focusSessions.userId, userId), gte(focusSessions.endedAt, new Date(ended - MIN_GAP_MS)), lt(focusSessions.endedAt, new Date(ended + MIN_GAP_MS))))
-      .limit(1)
-    if (near.length === 0 || near[0].id === s.id) {
-      await db.insert(focusSessions).values({ id: s.id, userId, minutes: s.minutes, endedAt: new Date(ended) }).onConflictDoNothing()
-    }
-    done.push(s.id)
+      .where(
+        and(
+          eq(focusSessions.userId, userId),
+          gte(focusSessions.endedAt, new Date(ended - OVERLAP_WINDOW_MS)),
+          lte(focusSessions.endedAt, new Date(ended + OVERLAP_WINDOW_MS)),
+        ),
+      )
+    const duplicate = near.some((n) => n.id === id)
+    const clash = !duplicate && near.some((n) => overlaps({ endedAt: ended, minutes }, { endedAt: n.endedAt.getTime(), minutes: n.minutes }))
+    if (clash) rejected.push({ id, reason: 'overlap' })
+    else if (!duplicate) await db.insert(focusSessions).values({ id, userId, minutes, endedAt: new Date(ended) }).onConflictDoNothing()
+    done.push(id)
   }
-  return c.json({ done })
+  return c.json({ done, rejected })
 })
 
 export default sessions

@@ -38,30 +38,28 @@ export function MasteredOverlay() {
         <Sparkles count={16} radius={140} color={habitatOf(line.type).accent} />
         <Sparkles count={8} radius={100} color="#FFFFFF" mode="twinkle" />
         <Animated.View style={{ opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }}>
-          <PokemonSprite id={line.ids.at(-1)} fit={220} maxScale={2.6} grow centered />
+          <PokemonSprite id={line.stages.at(-1)} fit={220} maxScale={2.6} grow centered />
         </Animated.View>
       </View>
       <View style={styles.bottom}>
         <OverlayTitle
           kicker="Fully raised"
-          title={line.names.at(-1)}
+          title={line.stageNames.at(-1)}
           caption="A new partner can join your team"
           chipColor={habitatOf(line.type).accent}
           chipText="#FFFFFF"
         />
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Button title="Later" variant="secondary" size="large" onPress={finishMoment} containerStyle={{ flex: 1 }} />
-          <Button
-            title="New partner"
-            size="large"
-            onPress={() => {
-              finishMoment()
-              openChooser()
-            }}
-            containerStyle={{ flex: 1.3 }}
-          />
-        </View>
-      </View>
+        <Button
+          title="Unlock a new starter"
+          icon="sparkles"
+          size="large"
+          shape="rounded"
+          feedback="select"
+          onPress={() => {
+            finishMoment()
+            openChooser() // the chooser has its own "Later" if they want to come back to it
+          }}
+        />      </View>
     </Animated.View>
   )
 }

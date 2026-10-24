@@ -19,9 +19,13 @@ export function Screen({ title, subtitle, right, children, keyboard }) {
       {title ? (
         <Reveal index={0} style={{ gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <AppText role="title" fit style={{ flexShrink: 1 }}>
-              {title}
-            </AppText>
+            {typeof title === 'string' ? (
+              <AppText role="title" fit style={{ flexShrink: 1 }}>
+                {title}
+              </AppText>
+            ) : (
+              title
+            )}
             {right}
           </View>
           {subtitle ? <AppText tone="ink2">{subtitle}</AppText> : null}

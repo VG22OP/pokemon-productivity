@@ -11,10 +11,11 @@ import { AppText } from '../components/ui/AppText'
 import { SectionLabel } from '../components/ui/SectionLabel'
 import { Reveal } from '../components/ui/Reveal'
 import { Screen } from '../components/ui/Screen'
+import { PokedexLogo } from '../components/ui/PokedexLogo'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 
 // Registered: cry + bounce. Not yet: a short head-shake and a soft knock.
-function DexCell({ id, name, type, registered, partner }) {
+function DexCell({ id, name, type, registered, partner, size = 88 }) {
   const { c, habitatOf } = useTheme()
   const h = habitatOf(type)
   const v = useRef(new Animated.Value(0)).current
@@ -42,9 +43,9 @@ function DexCell({ id, name, type, registered, partner }) {
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={registered ? `${name}, open` : 'Not registered yet'} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
       <Animated.View
         style={{
-          width: 88,
-          height: 88,
-          borderRadius: 44,
+          width: size,
+          height: size,
+          borderRadius: size / 2,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: registered ? h.disc : c.sunken,
@@ -53,7 +54,7 @@ function DexCell({ id, name, type, registered, partner }) {
           transform,
         }}
       >
-        <PokemonSprite id={id} fit={62} maxScale={1.4} centered tint={registered ? undefined : c.ink3} style={registered ? null : { opacity: 0.35 }} />
+        <PokemonSprite id={id} fit={Math.round(size * 0.7)} maxScale={1.4} centered tint={registered ? undefined : c.ink3} style={registered ? null : { opacity: 0.35 }} />
       </Animated.View>
       <View style={{ alignItems: 'center', gap: 2, alignSelf: 'stretch' }}>
         <AppText role="hud" tone="ink3">
@@ -74,8 +75,19 @@ export function PokedexScreen() {
 
   return (
     <Screen
-      title="Pokédex"
-      subtitle="Every form you raise is registered here. Tap one to meet it, or bring it to your sessions."
+      title={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <PokedexLogo size={48} />
+          <View style={{ gap: 4 }}>
+            <AppText role="hudLarge" style={{ fontSize: 24, lineHeight: 28, letterSpacing: 1 }}>
+              POKÉDEX
+            </AppText>
+            <AppText role="hud" tone="ink3">
+              NATIONAL DEX · {dexCount} OWNED
+            </AppText>
+          </View>
+        </View>
+      }
       right={
         <AppText role="hudLarge" tone="ink2">
           {dexCount}/{DEX_TOTAL}
@@ -103,9 +115,10 @@ export function PokedexScreen() {
                   type={line.type}
                   registered={!!dex[id]}
                   partner={partner?.region === line.region && partner?.index === line.index}
+                  size={line.ids.length > 3 ? 72 : 88}
                 />
               ))}
-              {/* two-stage lines keep the three-column grid */}
+              {/* two-form lines keep the three-column grid */}
               {line.ids.length < 3 && <View style={{ flex: 1 }} />}
             </View>
           ))}

@@ -33,6 +33,40 @@ const SHAPES = {
     </>
   ),
   rock: ([o, m]) => <Polygon points="4,14 7,6 15,4 21,10 19,19 9,21" fill={m} stroke={o} strokeWidth={1.4} strokeLinejoin="round" />,
+  feather: ([o, , c]) => (
+    <>
+      <Path d="M20 3C10 4 4 12 4 21C9 20 15 16 17 11C18.5 8 19.5 5.5 20 3Z" fill={o} />
+      <Path d="M4 21L17 6" stroke={c} strokeWidth={1.3} strokeLinecap="round" />
+    </>
+  ),
+  scale: ([o, m, c]) => (
+    <>
+      <Polygon points="12,2 21,12 12,22 3,12" fill={o} />
+      <Polygon points="12,6 17,12 12,18 7,12" fill={m} />
+      <Circle cx={12} cy={12} r={1.6} fill={c} />
+    </>
+  ),
+  star: ([o, m, c]) => (
+    <>
+      <Polygon points="12,1 14.5,9.5 23,12 14.5,14.5 12,23 9.5,14.5 1,12 9.5,9.5" fill={o} />
+      <Circle cx={12} cy={12} r={2.4} fill={c} />
+      <Circle cx={12} cy={12} r={1} fill={m} />
+    </>
+  ),
+  impact: ([o, m, c]) => (
+    <>
+      <Polygon points="12,1 15,8 23,6 17,12 23,18 15,16 12,23 9,16 1,18 7,12 1,6 9,8" fill={o} />
+      <Circle cx={12} cy={12} r={3.2} fill={m} />
+      <Circle cx={12} cy={12} r={1.4} fill={c} />
+    </>
+  ),
+  shade: ([o, m]) => (
+    <>
+      <Circle cx={12} cy={12} r={9} fill={m} opacity={0.85} />
+      <Circle cx={12} cy={12} r={5.5} fill={o} />
+      <Circle cx={10} cy={10} r={1.6} fill="#FFFFFF" opacity={0.5} />
+    </>
+  ),
   wisp: ([o, m]) => (
     <>
       <Path d="M12 3C7.5 3 5 6.5 5 11V20L7.5 18L10 20L12 18L14 20L16.5 18L19 20V11C19 6.5 16.5 3 12 3Z" fill={m} opacity={0.8} />
@@ -52,6 +86,11 @@ const RECIPES = {
   grass: { n: 7, shape: 'leaf', x0: [0.3, 0.7], y0: [0.3, 0.6], dx: [-75, 75], dy: [-30, 45], ms: [750, 1000], size: [14, 20], spin: true },
   rock: { n: 6, shape: 'rock', x0: [0.3, 0.7], y0: [0.92, 1], dx: [-70, 70], dy: [-45, -15], ms: [500, 700], size: [12, 20], spin: true, ring: 'dust' },
   ghost: { n: 4, shape: 'wisp', x0: [0.25, 0.75], y0: [0.25, 0.55], dx: [-30, 30], dy: [-100, -65], ms: [1000, 1300], size: [20, 28] },
+  flying: { n: 7, shape: 'feather', x0: [0.2, 0.8], y0: [0.2, 0.6], dx: [-80, 80], dy: [-70, 20], ms: [800, 1100], size: [14, 22], spin: true },
+  dragon: { n: 6, shape: 'scale', x0: [0.2, 0.8], y0: [0.4, 0.8], dx: [-60, 60], dy: [-80, -30], ms: [650, 900], size: [12, 20], spin: true, ring: 'dust' },
+  psychic: { n: 6, shape: 'star', x0: [0.2, 0.8], y0: [0.15, 0.55], dx: [-45, 45], dy: [-90, -50], ms: [900, 1200], size: [14, 24], flash: true },
+  fighting: { n: 5, shape: 'impact', x0: [0.3, 0.7], y0: [0.3, 0.6], dx: [-70, 70], dy: [-30, 25], ms: [380, 560], size: [16, 26] },
+  dark: { n: 5, shape: 'shade', x0: [0.2, 0.8], y0: [0.35, 0.75], dx: [-50, 50], dy: [-70, -25], ms: [800, 1100], size: [14, 22], ring: 'splash' },
 }
 
 const rand = (a, b) => a + Math.random() * (b - a)
@@ -169,10 +208,20 @@ export function tapReaction(type, v) {
       return { transform: [{ rotate: v.interpolate({ inputRange: [0, 0.3, 0.65, 1], outputRange: ['0deg', '-7deg', '5deg', '0deg'] }) }] }
     case 'ghost': // go see-through, then back
       return { opacity: v.interpolate({ inputRange: [0, 0.35, 0.7, 1], outputRange: [1, 0.25, 0.6, 1] }) }
+    case 'flying': // a wing-flap: squash wide, snap back
+      return { transform: [{ scaleX: v.interpolate({ inputRange: [0, 0.2, 0.45, 0.7, 1], outputRange: [1, 1.12, 0.94, 1.06, 1] }) }, { rotate: v.interpolate({ inputRange: [0, 0.3, 0.6, 1], outputRange: ['0deg', '-5deg', '4deg', '0deg'] }) }] }
+    case 'dragon': // a roar: swell up, hold, settle
+      return { transform: [{ scale: v.interpolate({ inputRange: [0, 0.25, 0.7, 1], outputRange: [1, 1.12, 1.08, 1] }) }] }
+    case 'psychic': // hover: rise a little, drift, settle
+      return { transform: [{ translateY: v.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [0, -16, -12, 0] }) }] }
+    case 'fighting': // a quick jab to the side
+      return { transform: [{ translateX: v.interpolate({ inputRange: [0, 0.15, 0.3, 0.5, 1], outputRange: [0, 9, -3, 4, 0] }) }, { scaleX: v.interpolate({ inputRange: [0, 0.15, 0.4, 1], outputRange: [1, 1.1, 0.97, 1] }) }] }
+    case 'dark': // dim, then back
+      return { opacity: v.interpolate({ inputRange: [0, 0.3, 0.75, 1], outputRange: [1, 0.45, 0.7, 1] }) }
     default:
       return null
   }
 }
 
-// Whether the Pokémon also hops (stompers and ghosts don't).
-export const tapHops = (type) => type !== 'rock' && type !== 'ghost'
+// Whether the Pokémon also hops (stompers, ghosts, roarers, floaters and shadows don't).
+export const tapHops = (type) => !['rock', 'ghost', 'dragon', 'psychic', 'dark'].includes(type)

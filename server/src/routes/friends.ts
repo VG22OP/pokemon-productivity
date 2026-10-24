@@ -28,6 +28,7 @@ const pairRow = async (a: string, b: string) =>
 const card = (p: typeof profiles.$inferSelect) => ({
   username: p.username,
   partnerSpecies: p.partnerSpecies,
+  avatarSpecies: p.avatarSpecies,
   partnerName: p.partnerName,
   partnerLevel: p.partnerLevel,
 })

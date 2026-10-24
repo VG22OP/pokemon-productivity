@@ -35,9 +35,9 @@ export function QrScanner({ onInvite }) {
           It’s only used to read a friend’s QR code.
         </AppText>
         {permission.canAskAgain ? (
-          <Button title="Allow camera" icon="camera-outline" onPress={requestPermission} />
+          <Button title="Allow camera" icon="camera-outline" shape="rounded" onPress={requestPermission} />
         ) : (
-          <Button title="Open settings" variant="secondary" onPress={() => Linking.openSettings()} />
+          <Button title="Open settings" variant="secondary" shape="rounded" onPress={() => Linking.openSettings()} />
         )}
       </View>
       </View>

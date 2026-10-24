@@ -77,7 +77,7 @@ function partnerPayload() {
   const line = getLine(partner.region, partner.index)
   const level = levelFor(partner.xp)
   const stage = stageFor(level, line)
-  return { partnerSpecies: line.ids[stage], partnerName: line.names[stage], partnerLevel: level }
+  return { partnerSpecies: line.ids[stage], partnerName: line.names[stage], partnerLevel: level, avatarSpecies: useGame.getState().settings.avatar ?? null }
 }
 
 let flushing = false
@@ -132,6 +132,6 @@ function syncAll() {
 // New sessions and partner changes sync as they happen; everything retries on foreground.
 useGame.subscribe((s, prev) => {
   if (s.outbox.length > prev.outbox.length) flushOutbox()
-  if (s.partner !== prev.partner) pushPartner()
+  if (s.partner !== prev.partner || s.settings.avatar !== prev.settings.avatar) pushPartner()
 })
 AppState.addEventListener('change', (next) => next === 'active' && syncAll())

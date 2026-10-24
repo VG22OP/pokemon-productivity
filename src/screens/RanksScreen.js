@@ -2,10 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Animated, FlatList, RefreshControl, StyleSheet, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useGame } from '../store/game'
 import { useAccount, flushOutbox, refreshFriends } from '../store/account'
 import { openFriends } from '../store/ui'
 import { api } from '../services/api'
 import { formatMinutes } from '../data/analytics'
+import { LeagueBadge } from '../components/ui/LeagueBadge'
+import { Avatar, avatarOf } from '../components/ui/Avatar'
+import { leagueFor } from '../data/leagues'
 import { useTheme } from '../theme/ThemeContext'
 import { motion, radius } from '../theme/tokens'
 import { useReducedMotion } from '../hooks/useReducedMotion'
@@ -17,6 +21,7 @@ import { Segmented } from '../components/ui/Segmented'
 import { SectionLabel } from '../components/ui/SectionLabel'
 import { GUTTER, SECTION_GAP } from '../components/ui/Screen'
 import { Podium } from '../components/ranks/Podium'
+import { RivalCard } from '../components/ranks/RivalCard'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 
 const SCOPES = [
@@ -24,13 +29,16 @@ const SCOPES = [
   { key: 'global', label: 'Everyone' },
 ]
 const PAGE = 20
+const selectMyAvatar = (s) => s.settings.avatar
 const EMPTY = { rows: [], me: null, trainers: 0, weekEnd: null, nextOffset: 0, loaded: false, loadingMore: false, error: null }
 
 function resetsIn(weekEnd) {
   const ms = Math.max(0, Date.parse(weekEnd) - Date.now())
   const d = Math.floor(ms / 86400000)
   const h = Math.floor((ms % 86400000) / 3600000)
-  return d ? `resets in ${d}d ${h}h` : `resets in ${h}h`
+  // zero parts are left out: the pixel font draws a 0 like the letter O, so "0h" would read "OH"
+  if (d) return h ? `resets in ${d}d ${h}h` : `resets in ${d}d`
+  return h ? `resets in ${h}h` : `resets in ${Math.max(1, Math.floor(ms / 60000))}m`
 }
 
 function Row({ entry, highlight }) {
@@ -44,7 +52,7 @@ function Row({ entry, highlight }) {
         {entry.rank}
       </AppText>
       <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-        {entry.partnerSpecies ? <PokemonSprite id={entry.partnerSpecies} fit={36} maxScale={1} centered /> : null}
+        <Avatar id={avatarOf(entry)} size={40} ring={leagueFor(entry.minutes).color} />
       </View>
       <View style={{ flex: 1 }}>
         <AppText role="bodyStrong" fit>
@@ -57,9 +65,13 @@ function Row({ entry, highlight }) {
           </AppText>
         ) : null}
       </View>
-      <AppText role="bodyStrong" tone={entry.minutes ? 'ink' : 'ink3'} style={{ fontVariant: ['tabular-nums'] }}>
-        {formatMinutes(entry.minutes)}
-      </AppText>
+      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+        <AppText role="bodyStrong" tone={entry.minutes ? 'ink' : 'ink3'} style={{ fontVariant: ['tabular-nums'] }}>
+          {formatMinutes(entry.minutes)}
+        </AppText>
+        {/* league from this week's minutes, via the same leagueFor() the profile uses */}
+        <LeagueBadge minutes={entry.minutes} size="sm" />
+      </View>
     </View>
   )
 }
@@ -122,6 +134,7 @@ function YourRank({ me, total }) {
         <AppText role="bodyStrong" style={{ color: me.minutes ? c.ink : c.ink3, fontVariant: ['tabular-nums'] }}>
           {formatMinutes(me.minutes)}
         </AppText>
+        <LeagueBadge minutes={me.minutes} size="sm" />
       </View>
     </View>
   )
@@ -188,8 +201,12 @@ export function RanksScreen() {
   }
 
   // Podium only for trainers who actually trained; everyone else is in the list.
-  const podium = board.rows.slice(0, 3).filter((r) => r.minutes > 0)
-  const list = board.rows.slice(podium.length)
+  // Your own picture comes from this phone, so it matches your profile at once and offline; the server
+  // copy (which other people see) catches up after the next sync.
+  const myAvatar = useGame(selectMyAvatar)
+  const rows = myAvatar ? board.rows.map((r) => (r.isMe ? { ...r, avatarSpecies: myAvatar } : r)) : board.rows
+  const podium = rows.slice(0, 3).filter((r) => r.minutes > 0)
+  const list = rows.slice(podium.length)
   const friendsOnlyMe = scope === 'friends' && board.loaded && !board.error && board.trainers <= 1
 
   const header = (
@@ -198,8 +215,9 @@ export function RanksScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <AppText role="title">Ranks</AppText>
           <PressableScale onPress={openFriends} label={incoming ? `Friends, ${incoming} new requests` : 'Friends'}>
-            <View style={[styles.round, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
-              <Ionicons name="person-add-outline" size={18} color={c.ink} />
+            <View style={[styles.addBtn, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
+              <Ionicons name="person-add-outline" size={15} color={c.ink} />
+              <AppText role="label" style={{ fontSize: 13, lineHeight: 16 }}>Add friends</AppText>
               {incoming > 0 && (
                 <View style={[styles.badge, { backgroundColor: h.accent, borderColor: c.bg }]}>
                   <AppText role="caption" style={{ color: '#FFFFFF', fontSize: 10, lineHeight: 12 }}>
@@ -210,7 +228,7 @@ export function RanksScreen() {
             </View>
           </PressableScale>
         </View>
-        <AppText tone="ink2">Focus minutes this week{board.weekEnd ? ` · ${resetsIn(board.weekEnd)}` : ''}.</AppText>
+        <AppText role="hudLarge" tone="ink2" fit>Focus minutes this week{board.weekEnd ? ` · ${resetsIn(board.weekEnd)}` : ''}</AppText>
       </Reveal>
 
       <Reveal index={1}>
@@ -229,14 +247,12 @@ export function RanksScreen() {
         </View>
       ) : friendsOnlyMe ? (
         <View style={[styles.invite, { borderColor: c.lineStrong }]}>
-          <View style={[styles.inviteIcon, { backgroundColor: h.disc }]}>
-            <Ionicons name="people" size={28} color={h.accentInk} />
-          </View>
-          <AppText role="heading">Race your friends</AppText>
+          <RivalCard />
+          <AppText role="heading">Compete with your friends</AppText>
           <AppText tone="ink2" style={{ textAlign: 'center', maxWidth: 280 }}>
             Add friends by trainer name or scan their QR. This board is just you and them, every week.
           </AppText>
-          <Button title="Add friends" icon="person-add" onPress={openFriends} feedback="select" />
+          <Button title="Add friends" icon="person-add" shape="rounded" onPress={openFriends} feedback="select" />
         </View>
       ) : board.loaded && podium.length > 0 ? (
         <Podium top={podium} />
@@ -280,7 +296,7 @@ const styles = StyleSheet.create({
   bone: { height: 12, borderRadius: 6 },
   you: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: radius.panel },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  addBtn: { height: 34, paddingHorizontal: 11, borderRadius: 11, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1 },
   badge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   invite: { alignItems: 'center', gap: 10, paddingVertical: 32, paddingHorizontal: 20, borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.panel },
-  inviteIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
 })
