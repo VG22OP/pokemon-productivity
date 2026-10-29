@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkSession, overlaps, MIN_MINUTES, MAX_MINUTES } from '../server/src/sessionRules.ts'
 
-const NOW = Date.parse('2026-10-23T12:00:00.000Z')
+const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const ID = '123e4567-e89b-42d3-a456-426614174000'
 const iso = (msAgo) => new Date(NOW - msAgo).toISOString()
 const session = (over = {}) => ({ id: ID, endedAt: iso(60_000), minutes: 25, ...over })
@@ -57,4 +57,12 @@ test('overlap: a session cannot cover time another already covers', () => {
   const kept = []
   for (const s of stacked) if (!kept.some((x) => overlaps(s, x))) kept.push(s)
   assert.equal(kept.length, 1, 'ten claimed at the same moment count once')
+})
+
+test('sessions from before the history wipe are refused', async () => {
+  const { HISTORY_STARTS_AT } = await import('../server/src/sessionRules.ts')
+  const at = HISTORY_STARTS_AT + 60 * 60_000
+  const s = (endedAt) => ({ id: '123e4567-e89b-42d3-a456-426614174000', minutes: 25, endedAt: new Date(endedAt).toISOString() })
+  assert.equal(checkSession(s(HISTORY_STARTS_AT - 1000), at), 'too_old')
+  assert.equal(checkSession(s(HISTORY_STARTS_AT + 30 * 60_000), at), null)
 })

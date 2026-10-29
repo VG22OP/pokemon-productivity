@@ -86,7 +86,7 @@ export function FocusScreen() {
   const { timer, companion, settings, partner } = useGame(useShallow((g) => ({ timer: g.timer, companion: g.companion, settings: g.settings, partner: g.partner })))
   const mega = megaStatus(partner)
   const { attackKey, levelKey, reactKey } = useUi(useShallow((u) => ({ attackKey: u.attackKey, levelKey: u.levelKey, reactKey: u.reactKey })))
-  const { line, stage, name, level, xpIntoLevel, streakDays, dailySessions, dailyGoal, questClaimed, canMoveOn } = usePokemon()
+  const { line, stage, name, level, xpIntoLevel, streakDays, dailySessions, dailyGoal, nextDailyGoal, questReward, questClaimed, canMoveOn } = usePokemon()
   // A companion from the Pokédex takes the partner's place in the habitat (EXP still goes to the partner).
   const buddy = companion ? species(companion) : null
   const shown = buddy ?? { line, stage, name, type: line.type }
@@ -168,7 +168,7 @@ export function FocusScreen() {
         )}
 
         <Reveal index={1}>
-          <DailyQuest sessions={dailySessions} goal={dailyGoal} claimed={questClaimed} compact={compact} />
+          <DailyQuest sessions={dailySessions} goal={dailyGoal} nextGoal={nextDailyGoal} reward={questReward} claimed={questClaimed} compact={compact} />
         </Reveal>
 
         <Reveal index={2} style={{ gap }}>

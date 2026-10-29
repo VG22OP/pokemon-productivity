@@ -18,7 +18,11 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["android.permission.CAMERA", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.POST_NOTIFICATIONS"],
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.FOREGROUND_SERVICE",
@@ -33,7 +37,26 @@
       "expo-font",
       "expo-audio",
       "expo-asset",
-      ["expo-notifications", { "color": "#4CC287" }],
+      [
+        "expo-notifications",
+        {
+          "color": "#4CC287",
+          "sounds": [
+            "./assets/sounds/alarm_15.wav",
+            "./assets/sounds/alarm_30.wav",
+            "./assets/sounds/alarm_60.wav",
+            "./assets/sounds/tone_gym_15.mp3",
+            "./assets/sounds/tone_gym_30.mp3",
+            "./assets/sounds/tone_gym_60.mp3",
+            "./assets/sounds/tone_route_15.mp3",
+            "./assets/sounds/tone_route_30.mp3",
+            "./assets/sounds/tone_route_60.mp3",
+            "./assets/sounds/tone_greninja_15.mp3",
+            "./assets/sounds/tone_greninja_30.mp3",
+            "./assets/sounds/tone_greninja_60.mp3"
+          ]
+        }
+      ],
       [
         "expo-camera",
         {

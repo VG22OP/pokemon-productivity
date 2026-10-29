@@ -20,7 +20,7 @@ export function SignOutButton({ onPress }) {
           <AppText role="bodyStrong" style={{ color: c.danger }}>
             Sign out
           </AppText>
-          <AppText role="hud" tone="ink3">
+          <AppText role="hud" tone="ink3" fit>
             Your progress stays saved
           </AppText>
         </View>

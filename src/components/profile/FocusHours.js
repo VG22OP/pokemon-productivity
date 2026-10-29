@@ -26,11 +26,11 @@ export const FocusHours = memo(function FocusHours({ data }) {
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.lineStrong }]} accessible accessibilityLabel={summary}>
       <View style={styles.head}>
-        <AppText role="hud" tone="ink3">
+        <AppText role="hud" tone="ink3" fit style={{ flexShrink: 1 }}>
           When you focus most
         </AppText>
-        <AppText role="hud" tone="ink3">
-          Last {days} days
+        <AppText role="hud" tone="ink3" fit>
+          {days} days
         </AppText>
       </View>
 
@@ -68,14 +68,13 @@ export const FocusHours = memo(function FocusHours({ data }) {
           <AppText role="hud" tone="ink3">
             Your best hour
           </AppText>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-            <AppText role="stat" style={{ color: h.accentInk }}>
-              {hourRange(peak)}
-            </AppText>
-            <AppText role="label" tone="ink2">
-              {formatMinutes(hours[peak])} · {Math.round((hours[peak] / total) * 100)}% of your focus
-            </AppText>
-          </View>
+          {/* stacked, not side by side: a long hour range or large phone text never pushes past the card */}
+          <AppText role="stat" fit style={{ color: h.accentInk }}>
+            {hourRange(peak)}
+          </AppText>
+          <AppText role="label" tone="ink2" fit>
+            {formatMinutes(hours[peak])} · {Math.round((hours[peak] / total) * 100)}% of your focus
+          </AppText>
         </View>
       )}
     </View>
@@ -84,6 +83,6 @@ export const FocusHours = memo(function FocusHours({ data }) {
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 14 },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   bars: { flexDirection: 'row', gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
 })

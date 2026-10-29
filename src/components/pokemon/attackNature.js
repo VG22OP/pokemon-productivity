@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Animated, View } from 'react-native'
-import Svg, { Path, Polygon, Polyline } from 'react-native-svg'
+import Svg, { Circle, G, Path, Polygon, Polyline } from 'react-native-svg'
 import { motion } from '../../theme/tokens'
 import { t, useValues, useOnce, jitter, Ring, Shape } from './attackParts'
 
@@ -53,7 +53,7 @@ function whipFrame(t0, len, endDeg, delay = 0, spread = 0) {
     const dx = q.x - r.x
     const dy = q.y - r.y
     const d = Math.hypot(dx, dy) || 1
-    const w = 6.5 * (1 - p.s) + 1.6
+    const w = 3.6 * (1 - p.s) + 1 // a slim, whip-like taper
     left.push(`${p.x - (dy / d) * w},${p.y + (dx / d) * w}`)
     right.push(`${p.x + (dy / d) * w},${p.y - (dx / d) * w}`)
   })
@@ -82,32 +82,42 @@ export function Whip({ c, reach, groundDy }) {
   const pad = 30
   const top = -len - pad
   const height = len + groundDy + pad * 2 + 40
-  const vine = (f, id) => {
+  // ghost: an earlier frame drawn faint behind the vine, so each lash leaves a short motion streak
+  const vine = (f, id, ghost) => {
     const tip = f.spine.at(-1)
     const at = (p) => `${p.x + pad},${p.y - top}`
-    // little leaves sprout along the vine
+    const outline = f.outline.split(' ').map((p) => {
+      const [x, y] = p.split(',')
+      return `${+x + pad},${+y - top}`
+    }).join(' ')
+    if (ghost) return <Polygon key={`g${id}-${ghost}`} points={outline} fill={c[1]} opacity={ghost === 1 ? 0.28 : 0.14} />
+    // small leaves sprout along the vine
     const leafAt = (idx, flip) => {
       const p = f.spine[idx]
       const q = f.spine[Math.min(idx + 1, f.spine.length - 1)]
-      const ang = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + (flip ? -55 : 55)
-      return <Path key={`${id}${idx}`} d="M0 0C4 -9 13 -9 17 0C13 6 4 6 0 0Z" fill={c[1]} stroke={c[0]} strokeWidth={1} transform={`translate(${p.x + pad},${p.y - top}) rotate(${ang})`} />
+      const ang = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + (flip ? -50 : 50)
+      return <Path key={`l${id}-${idx}`} d="M0 0C3 -6 9 -6 12 0C9 4 3 4 0 0Z" fill={c[1]} stroke={c[0]} strokeWidth={0.8} transform={`translate(${p.x + pad},${p.y - top}) rotate(${ang})`} />
     }
     const tipAng = (Math.atan2(tip.y - f.spine.at(-2).y, tip.x - f.spine.at(-2).x) * 180) / Math.PI
     return (
-      <>
-        <Polygon points={f.outline.split(' ').map((p) => { const [x, y] = p.split(','); return `${+x + pad},${+y - top}` }).join(' ')} fill={c[0]} />
-        <Polyline points={f.spine.map(at).join(' ')} fill="none" stroke={c[2]} strokeWidth={1.4} strokeLinecap="round" opacity={0.7} />
-        {[4, 8, 11].map((n, k) => leafAt(n, (k + id) % 2 === 0))}
-        <Path d="M0 0C6 -12 18 -12 24 0C18 9 6 9 0 0Z" fill={c[1]} stroke={c[0]} strokeWidth={1.4} transform={`translate(${tip.x + pad},${tip.y - top}) rotate(${tipAng})`} />
-      </>
+      <G key={`v${id}`}>
+        <Polygon points={outline} fill={c[0]} />
+        <Polyline points={f.spine.map(at).join(' ')} fill="none" stroke={c[2]} strokeWidth={0.9} strokeLinecap="round" opacity={0.8} />
+        {[5, 10].map((n, k) => leafAt(n, (k + id) % 2 === 0))}
+        <Path d="M0 0C4 -8 12 -8 17 0C12 6 4 6 0 0Z" fill={c[1]} stroke={c[0]} strokeWidth={1} transform={`translate(${tip.x + pad},${tip.y - top}) rotate(${tipAng})`} />
+        <Circle cx={tip.x + pad} cy={tip.y - top} r={1.6} fill={c[2]} />
+      </G>
     )
   }
+  const trail = (v) => [2, 1].filter((k) => i - k >= 0).map((k) => vine(frames[v][i - k], v, k))
   return (
     <>
       <Ring c={c} size={90} />
       <View pointerEvents="none" style={{ position: 'absolute', left: -pad, top, width: len + pad * 2, height }}>
         <Svg width={len + pad * 2} height={height}>
+          {trail(1)}
           {vine(frames[1][i], 1)}
+          {trail(0)}
           {vine(frames[0][i], 0)}
         </Svg>
       </View>      <View style={{ position: 'absolute', left: len * Math.cos((endDeg * Math.PI) / 180), top: len * Math.sin((endDeg * Math.PI) / 180) }}>

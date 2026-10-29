@@ -6,7 +6,8 @@ import { api } from '../services/api'
 import { useGame, resetGame } from './game'
 import { intent } from './intent'
 import { isTestMode, testModeReady } from '../dev/testMode'
-import { SYNC_KEYS, adoptFromCloud, progressScore } from '../logic/save'
+import { SYNC_KEYS, adoptFromCloud, progressScore, pokemonResetFrom, wipeFrom } from '../logic/save'
+import { clearStudy, refreshStudy } from './study'
 
 // Cloud save: the whole game (minus the device-local timer and upload queue) lives on the
 // trainer's account. Pushed a few seconds after progress and when the app is backgrounded;
@@ -75,6 +76,28 @@ async function push() {
 async function reconcile(server) {
   if (!server) {
     setMeta({ rev: null }) // the cloud save is gone: re-create it from this device
+    return push()
+  }
+  // a deliberate full wipe in the cloud replaces everything on this device, local changes included
+  const wipe = wipeFrom(useGame.getState(), server.data)
+  if (wipe) {
+    applying = true
+    useGame.setState(wipe)
+    applying = false
+    setMeta({ rev: server.rev, dirty: false })
+    clearStudy() // the cached server sessions are from before the wipe
+    refreshStudy(meta().ownerId)
+    return
+  }
+  // a deliberate Pokémon reset in the cloud always wins for the Pokémon fields, whatever the progress score:
+  // this device keeps its own history and pushes it on top of the reset
+  const reset = pokemonResetFrom(useGame.getState(), server.data)
+  if (reset) {
+    if (!meta().dirty) return adopt(server)
+    applying = true
+    useGame.setState(reset)
+    applying = false
+    setMeta({ rev: server.rev, dirty: true })
     return push()
   }
   if (!meta().dirty || progressScore(server.data) > progressScore(snapshot())) {

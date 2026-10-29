@@ -15,6 +15,7 @@ import { initNotifications } from './src/services/notifications'
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext'
 import { TabBar } from './src/components/TabBar'
 import { ToastHost } from './src/components/ToastHost'
+import { AlarmCard } from './src/components/AlarmCard'
 import { DailyGoalPopup } from './src/components/DailyGoalPopup'
 import { MomentHost } from './src/components/pokemon/MomentHost'
 import { FocusScreen } from './src/screens/FocusScreen'
@@ -94,6 +95,7 @@ function Shell() {
   return (
     <Frame>
       {content}
+      <AlarmCard />
       <ToastHost />
       <DailyGoalPopup />
     </Frame>

@@ -4,7 +4,11 @@ export const MASTER_LEVEL = 16 // fully raised: unlocks the Special groups
 export const MEGA_LEVEL = 32 // a fully evolved Pokémon with a canonical Mega form can Mega Evolve
 
 export const XP_TASK = 10
-export const XP_QUEST = 50
+export const XP_QUEST = 50 // what the daily goal pays at the default (4 sessions of 25 min); see questXp
+// Daily goal reward: half an EXP per minute focused that day, so it grows with real work and a goal met with
+// a couple of 1-minute sessions is worth next to nothing. 4 × 25 min = 100 min → 50 EXP.
+export const QUEST_XP_PER_MINUTE = 0.5
+export const questXp = (minutesToday) => Math.max(1, Math.round((Number(minutesToday) || 0) * QUEST_XP_PER_MINUTE))
 export const STREAK_BONUS_CAP = 10 // +1 EXP per streak day on a full-length session, up to +10
 export const STREAK_BONUS_MIN_MINUTES = 25 // shorter sessions earn plain minutes only, so 1-minute sessions can't farm the bonus
 

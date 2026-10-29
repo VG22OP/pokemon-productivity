@@ -6,6 +6,7 @@ import * as auth from '../services/auth'
 import { api } from '../services/api'
 import { useGame, takeOutbox, clearOutbox } from './game'
 import { syncOnSignIn, syncOnSignOut } from './cloudSave'
+import { refreshStudy, clearStudy } from './study'
 import { getLine, levelFor, stageFor } from '../data/pokemon'
 
 // Account lifecycle: loading → signedOut → (signed in) needsUsername → ready.
@@ -67,6 +68,7 @@ export async function signOut() {
   await flushOutbox()
   await syncOnSignOut()
   await auth.signOut()
+  clearStudy()
   set({ status: 'signedOut', user: null, profile: null, incoming: 0 })
 }
 
@@ -89,8 +91,9 @@ export async function flushOutbox() {
   try {
     const { done } = await api.uploadSessions(pending)
     clearOutbox(done)
+    refreshStudy(get().user?.id) // the server's record now includes them
   } catch {
-    // stays in the outbox; retried on the next session, launch or foreground
+    // stays in the outbox; retried every 20 s while the app is open, and on the next session, launch or foreground
   } finally {
     flushing = false
   }
@@ -125,6 +128,7 @@ export async function refreshFriends() {
 
 function syncAll() {
   flushOutbox()
+  refreshStudy(get().user?.id)
   pushPartner()
   refreshFriends()
 }
@@ -135,3 +139,11 @@ useGame.subscribe((s, prev) => {
   if (s.partner !== prev.partner || s.settings.avatar !== prev.settings.avatar) pushPartner()
 })
 AppState.addEventListener('change', (next) => next === 'active' && syncAll())
+
+// Sessions studied offline wait in the outbox. Without a network listener, the app can't know the moment
+// the connection returns, so while it is open and something is waiting it simply tries again every 20 s.
+// The first upload that goes through puts them on the leaderboard (and Ranks reloads: see RanksScreen).
+const RETRY_MS = 20000
+setInterval(() => {
+  if (AppState.currentState === 'active' && useGame.getState().outbox.length) flushOutbox()
+}, RETRY_MS)

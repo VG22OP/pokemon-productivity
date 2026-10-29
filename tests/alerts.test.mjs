@@ -40,7 +40,7 @@ test('reset, mode switch and finish leave nothing pending', () => {
 })
 
 test('turning alerts off cancels a running timer\'s alert; the timer keeps running', () => {
-  assert.equal(alertPlan({ timer: running(), settings: { notify: false } }, NOW + 25 * 60_000, NOW).action, 'cancel')
+  assert.equal(alertPlan({ timer: running(), settings: { notify: false, alarm: false } }, NOW + 25 * 60_000, NOW).action, 'cancel')
 })
 
 test('a timer that has already passed its end is not scheduled', () => {
@@ -50,4 +50,35 @@ test('a timer that has already passed its end is not scheduled', () => {
 test('break alerts say the break is over', () => {
   assert.equal(alertMessage({ mode: 'short', total: 300_000 }).title, 'Break over')
   assert.equal(alertMessage({ mode: 'focus', total: 60_000 }).title, 'Session complete')
+})
+
+test('alarm: rings on the alarm channel when on, a plain alert when off, and still rings with alerts off', () => {
+  const t = running()
+  assert.equal(alertPlan({ timer: t, settings: { notify: true, alarm: true } }, 0, NOW).alarm, true)
+  assert.equal(alertPlan({ timer: t, settings: { notify: true, alarm: false } }, 0, NOW).alarm, false)
+  assert.equal(alertPlan({ timer: t, settings: { notify: false, alarm: true } }, 0, NOW).action, 'schedule', 'the alarm alone is enough to ring')
+  assert.equal(alertPlan({ timer: t, settings: { notify: false, alarm: false } }, 0, NOW).action, 'cancel')
+  assert.equal(alertPlan({ timer: t, settings: { notify: true } }, 0, NOW).alarm, true, 'older saves: the alarm is on by default')
+})
+
+test('alarm vibration choice reaches the background alert', () => {
+  assert.equal(alertPlan({ timer: running(), settings: { notify: true, alarm: true, alarmVibrate: false } }, 0, NOW).vibrate, false)
+  assert.equal(alertPlan({ timer: running(), settings: { notify: true, alarm: true } }, 0, NOW).vibrate, true)
+})
+
+test('background alarm rings as long as the chosen ring, at most a minute', async () => {
+  const { backgroundRing } = await import('../src/logic/alarmSettings.js')
+  assert.deepEqual([15, 30, 60, 120, undefined].map(backgroundRing), [15, 30, 60, 60, 60])
+  assert.equal(alertPlan({ timer: running(), settings: { notify: true, alarm: true, alarmRingSec: 30 } }, 0, NOW).ringSec, 30)
+})
+
+test('alarm tone: picked tone reaches the background alert, unknown tones fall back to classic', async () => {
+  const { normalizeAlarm, toneFile } = await import('../src/logic/alarmSettings.js')
+  assert.equal(alertPlan({ timer: running(), settings: { notify: true, alarm: true, alarmTone: 'gym' } }, 0, NOW).tone, 'gym')
+  assert.equal(alertPlan({ timer: running(), settings: { notify: true, alarm: true } }, 0, NOW).tone, 'classic', 'older saves')
+  assert.equal(normalizeAlarm({ alarmTone: 'greninja' }).alarmTone, 'greninja')
+  assert.equal(normalizeAlarm({ alarmTone: 'nope' }).alarmTone, 'classic')
+  assert.equal(normalizeAlarm({}).alarmTone, 'classic')
+  assert.equal(toneFile('classic', 30), 'alarm_30.wav')
+  assert.equal(toneFile('route', 15), 'tone_route_15.mp3')
 })

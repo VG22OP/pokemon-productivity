@@ -41,8 +41,8 @@
     "test": "node --test --no-warnings tests/*.test.mjs",
     "build": "tsc -p server/tsconfig.json && expo export --platform android --output-dir dist",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "deploy:api": "neon deploy"
+    "db:migrate": "node scripts/with-env.mjs .env.local drizzle-kit migrate",
+    "deploy:api": "node scripts/with-env.mjs .env.local neon deploy"
   },
   "private": true,
   "devDependencies": {

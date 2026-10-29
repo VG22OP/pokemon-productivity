@@ -155,3 +155,15 @@ export const CRIES = {
   10073: require('../../assets/cries/10073.mp3'),
   10089: require('../../assets/cries/10089.mp3'),
 }
+
+// The end-of-session alarm (original, generated). Kept apart from SFX: it loops and is not preloaded.
+// Also bundled as the Android notification sound (app.json, expo-notifications `sounds`).
+export const ALARM = require('../../assets/sounds/alarm.wav')
+
+// The alarm tones in the app: the minute-long clip of each, looped (logic/alarmSettings.js ALARM_TONES).
+export const ALARM_TONE_SOURCES = {
+  classic: ALARM,
+  gym: require('../../assets/sounds/tone_gym_60.mp3'),
+  route: require('../../assets/sounds/tone_route_60.mp3'),
+  greninja: require('../../assets/sounds/tone_greninja_60.mp3'),
+}

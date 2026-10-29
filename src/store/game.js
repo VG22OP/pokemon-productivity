@@ -5,15 +5,17 @@ import { persist } from 'zustand/middleware'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { AppState } from 'react-native'
 import {
-  XP_QUEST, XP_PER_LEVEL, MASTER_LEVEL, MODE_LIMITS, clampModeMinutes, clampDailyGoal, clampLongBreakEvery, getLine, levelFor, stageFor,
+  XP_QUEST, questXp, XP_PER_LEVEL, MASTER_LEVEL, MODE_LIMITS, clampModeMinutes, clampDailyGoal, clampLongBreakEvery, getLine, levelFor, stageFor,
 } from '../data/pokemon'
 import { dayKey, DAY_MS } from '../data/time'
+import { streakFrom } from '../data/analytics'
 import { initialGame, normalizeGame, totalMsFor } from '../logic/save'
-import { advance, switchPartner, canMoveOn, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
+import { goalFor, advance, switchPartner, canMoveOn, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
 import { toast, triggerAttack, triggerLevelUp, triggerReact, holdXp, pushMoment, closeChooser, resetUi } from './ui'
 import { intent } from './intent'
 import { taskXp, taskLimit } from '../dev/testMode'
 import { feedback } from '../services/feedback'
+import { ringAlarm } from '../services/alarm'
 import { playDailyGoalMusic } from '../services/celebration'
 import { setSoundEnabled } from '../services/audio'
 
@@ -51,7 +53,9 @@ const storage = {
     if (!raw) return null
     const parsed = JSON.parse(raw)
     const modern = parsed && 'state' in parsed && 'version' in parsed
-    if (modern && parsed.version === VERSION) return parsed
+    // Same version: still fill in defaults for any setting added since this save was written (normalizeGame
+    // only adds what is missing and is safe to repeat), so a new option never shows up empty or as NaN.
+    if (modern && parsed.version === VERSION) return { ...parsed, state: normalizeGame(parsed.state) }
     // About to migrate an older save: keep the original next to it until a later version removes it.
     // Written once per version, so reopening the app never overwrites the first copy.
     const backup = `${name}:backup-v${modern ? parsed.version : 'legacy'}`
@@ -93,13 +97,12 @@ const todayDaily = () => {
   return d.day === dayKey() ? d : { day: dayKey(), sessions: 0, claimed: false }
 }
 const yesterdayKey = () => dayKey(Date.now() - DAY_MS)
-const isStreakAlive = (s) => s.last === dayKey() || s.last === yesterdayKey()
 
 // ---- derived ----
 // Subscribes only to the five fields it reads, so a new log entry, a task tick or a timer change
 // does not re-render every screen that shows the partner.
 export function useDerived() {
-  const s = useGame(useShallow((g) => ({ partner: g.partner, daily: g.daily, dailyGoal: g.settings.dailyGoal, streak: g.streak, dex: g.dex })))
+  const s = useGame(useShallow((g) => ({ partner: g.partner, daily: g.daily, dailyGoal: g.settings.dailyGoal, log: g.log, dex: g.dex })))
   return useMemo(() => {
     const line = s.partner ? getLine(s.partner.region, s.partner.index) : null
     const xp = s.partner?.xp ?? 0
@@ -113,9 +116,13 @@ export function useDerived() {
       xpIntoLevel: xp % XP_PER_LEVEL,
       isMastered: level >= MASTER_LEVEL,
       canMoveOn: canMoveOn(s.partner),
-      streakDays: isStreakAlive(s.streak) ? s.streak.current : 0,
+      streakDays: streakFrom(s.log).current, // from the study log, like the profile (data/analytics.js)
       dailySessions: today ? s.daily.sessions : 0,
-      dailyGoal: s.dailyGoal,
+      // the goal the day is judged by (locked once the day started), and tomorrow's if the setting changed since
+      dailyGoal: goalFor(s.daily, dayKey(), s.dailyGoal),
+      nextDailyGoal: s.dailyGoal,
+      dailyMinutes: today ? s.daily.minutes ?? 0 : 0,
+      questReward: today && s.daily.claimed ? s.daily.reward ?? XP_QUEST : questXp(today ? s.daily.minutes ?? 0 : 0),
       questClaimed: today && s.daily.claimed,
       dexCount: Object.keys(s.dex).length,
     }
@@ -169,7 +176,6 @@ export function awardXp(amount, { text, evolveDelay = 0, soundDelay = 0, revealD
   if (!partner) return
   const r = advance(partner, amount)
   set({ partner: { ...partner, xp: r.xp } })
-  recordActivity()
   if (revealDelay) holdXp(amount, revealDelay)
 
   if (r.newForms.length) set({ dex: { ...get().dex, ...Object.fromEntries(r.newForms.map((id) => [id, true])) } })
@@ -225,6 +231,9 @@ export function setAvatar(id) {
   if (id !== null && !get().dex[id]) return
   set({ settings: { ...get().settings, avatar: id } })
 }
+export const setAlarm = (on) => set({ settings: { ...get().settings, alarm: on } })
+// alarm details: volume, vibration, ring length, gentle start (values are limited in logic/alarmSettings.js)
+export const setAlarmOption = (patch) => set({ settings: { ...get().settings, ...patch } })
 export const setAutoBreak = (on) => set({ settings: { ...get().settings, autoBreak: on } })
 export const setLongBreakEvery = (n) => set({ settings: { ...get().settings, longBreakEvery: clampLongBreakEvery(n) } })
 export const setNotify = (on) => set({ settings: { ...get().settings, notify: on } })
@@ -308,6 +317,7 @@ function finishTimer() {
   const minutes = Math.round(timerTotal(timer) / 60000)
   // First thing: stop the clock. A second call (another tick, or the app reopening) then finds nothing to finish.
   set({ timer: idle(mode) })
+  if (get().settings.alarm) ringAlarm(mode, get().settings)
   if (mode !== 'focus') {
     if (mode === 'long') set({ timer: { ...get().timer, cycle: 0 } }) // a long break ends the cycle
     flushWrite()
@@ -321,8 +331,8 @@ function finishTimer() {
   if (timer.startedAt) session.startedAt = new Date(timer.startedAt).toISOString()
   set({ outbox: [...get().outbox, session] })
   recordActivity()
-  const reward = sessionReward(minutes, get().streak.current)
-  const daily = countSession(get().daily, dayKey(), get().settings.dailyGoal)
+  const reward = sessionReward(minutes, streakFrom(get().log).current) // this session is already in the log
+  const daily = countSession(get().daily, dayKey(), get().settings.dailyGoal, minutes)
   set({ daily: daily.daily })
   flushWrite() // the session is on disk before any animation starts
 
@@ -341,9 +351,12 @@ function finishTimer() {
   if (daily.completesQuest) {
     setTimeout(feedback.quest, REVEAL_AT + 1400)
     setTimeout(playDailyGoalMusic, REVEAL_AT + 2600) // after the quest jingle; silent until a track is added (data/music.js)
-    awardXp(XP_QUEST, { text: `Daily goal +${XP_QUEST} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
+    awardXp(daily.questXp, { text: `Daily goal +${daily.questXp} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
   }
 }
+
+// The break that follows the focus session that just ended: every Nth one (Settings > Long break every) is long.
+export const nextBreakMode = () => ((get().timer.cycle ?? 0) >= get().settings.longBreakEvery ? 'long' : 'short')
 
 // Auto break: once the celebration has played, move to the break and start it (the Pokémon falls asleep).
 // Skipped if the trainer already did something else with the timer in the meantime.

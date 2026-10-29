@@ -13,6 +13,9 @@ export const MAX_FUTURE_MS = 2 * 60 * 1000 // clock drift allowance
 export const OVERLAP_GRACE_MS = 30 * 1000 // two sessions may touch (one ends as the next starts)
 export const START_TOLERANCE_MS = 10 * 1000 // a session cannot be shorter on the wall clock than its minutes
 export const MAX_WALL_MS = 24 * 60 * 60 * 1000 // paused sessions: from first start to finish, at most a day
+// Every trainer's history was wiped at this moment (30 Oct 2026, 00:25 IST). Sessions that ended earlier are
+// leftovers in an old phone's upload queue and are refused, so the wiped minutes never come back.
+export const HISTORY_STARTS_AT = Date.parse('2026-10-29T18:55:30Z')
 
 export interface SessionInput {
   id: unknown
@@ -32,7 +35,7 @@ export function checkSession(s: SessionInput, now: number): Rejection | null {
   const ended = typeof s.endedAt === 'string' ? Date.parse(s.endedAt) : NaN
   if (!Number.isFinite(ended)) return 'bad_time'
   if (ended > now + MAX_FUTURE_MS) return 'future'
-  if (ended < now - MAX_AGE_MS) return 'too_old'
+  if (ended < now - MAX_AGE_MS || ended < HISTORY_STARTS_AT) return 'too_old'
   if (s.startedAt !== undefined && s.startedAt !== null) {
     const started = typeof s.startedAt === 'string' ? Date.parse(s.startedAt) : NaN
     if (!Number.isFinite(started)) return 'bad_time'

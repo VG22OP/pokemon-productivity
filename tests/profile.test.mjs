@@ -175,3 +175,42 @@ test('focus by hour: sessions are split across the Indian-time hours they cover'
   assert.equal(r.peak, 21)
   assert.deepEqual(focusByHour([], now), { hours: Array(24).fill(0), total: 0, peak: null, days: 30 })
 })
+test('one study log: the server record, plus what is not uploaded yet, plus the phone-only entries', async () => {
+  const { studyLog } = await import('../src/logic/study.js')
+  const local = [
+    { t: 1000, kind: 'focus', minutes: 1 }, // the phone's own copy of a session (the server's record wins)
+    { t: 2000, kind: 'task' },
+    { t: 3000, kind: 'quit' },
+  ]
+  const server = [
+    { id: 'a', minutes: 25, endedAt: new Date(500).toISOString() },
+    { id: 'b', minutes: 25, endedAt: new Date(1500).toISOString() },
+  ]
+  const outbox = [
+    { id: 'b', minutes: 25, endedAt: new Date(1500).toISOString() }, // already on the server: counted once
+    { id: 'c', minutes: 40, endedAt: new Date(4000).toISOString() }, // not uploaded yet: counted
+  ]
+  const log = studyLog(local, server, outbox)
+  assert.deepEqual(log.filter((e) => e.kind === 'focus').map((e) => e.minutes), [25, 25, 40])
+  assert.deepEqual(log.map((e) => e.kind), ['focus', 'focus', 'task', 'quit', 'focus'], 'in time order, tasks and quits kept')
+  assert.equal(computeAnalytics(log, 5000).totalMinutes, 90)
+  assert.equal(studyLog(local, null, outbox), local, 'before the server answers, the phone log stands in')
+})
+
+test('streak counts only days with a finished focus session (IST), and matches the dots', async () => {
+  const { streakFrom } = await import('../src/data/analytics.js')
+  const NOW_FRI = at(2026, 10, 30, 0) // Fri 00:xx IST
+  const log = [
+    { t: at(2026, 10, 28, 20), kind: 'task' }, // Wednesday: only a task, not a study day
+    { t: at(2026, 10, 29, 22), kind: 'focus', minutes: 1 }, // Thursday
+    { t: at(2026, 10, 30, 0), kind: 'focus', minutes: 1 }, // Friday just after midnight
+  ]
+  assert.deepEqual(streakFrom(log, NOW_FRI + 600000), { current: 2, best: 2 })
+  // nothing yet today: yesterday's run still counts until midnight
+  assert.equal(streakFrom(log.slice(0, 2), at(2026, 10, 30, 18)).current, 1)
+  // a missed day breaks it
+  assert.equal(streakFrom(log.slice(0, 2), at(2026, 10, 31, 18)).current, 0)
+  const longRun = [20, 21, 22, 25].map((d) => ({ t: at(2026, 10, d, 9), kind: 'focus', minutes: 25 }))
+  assert.deepEqual(streakFrom(longRun, at(2026, 10, 25, 20)), { current: 1, best: 3 })
+  assert.deepEqual(streakFrom([], NOW_FRI), { current: 0, best: 0 })
+})

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
 import { useTheme } from '../../theme/ThemeContext'
 import { motion, radius } from '../../theme/tokens'
-import { XP_QUEST } from '../../data/pokemon'
 import { AppText } from '../ui/AppText'
 import { Sparkles } from '../ui/Sparkles'
 
@@ -27,8 +26,9 @@ function Pip({ filled }) {
 
 const MAX_PIPS = 6 // above this the count is shown as text only
 
-// `goal` is the trainer's own daily target (Settings), `sessions` how many focus sessions finished today.
-export function DailyQuest({ sessions, goal, claimed, compact }) {
+// `goal` is today's target (locked for the day), `sessions` how many focus sessions finished today,
+// `reward` the EXP it pays (½ per minute focused today: it grows as you study), `nextGoal` tomorrow's if changed.
+export function DailyQuest({ sessions, goal, claimed, reward, nextGoal, compact }) {
   const { c, h } = useTheme()
   const [burst, setBurst] = useState(0)
   const wasClaimed = useRef(claimed)
@@ -59,7 +59,8 @@ export function DailyQuest({ sessions, goal, claimed, compact }) {
           Daily goal
         </AppText>
         <AppText role="label" fit>
-          {claimed ? `${done}/${goal} sessions · done · +${XP_QUEST} EXP` : `${done}/${goal} sessions · +${XP_QUEST} EXP`}
+          {claimed ? `${done}/${goal} sessions · done · +${reward} EXP` : `${done}/${goal} sessions · +${reward} EXP so far`}
+          {nextGoal !== goal ? ` · ${nextGoal} tomorrow` : ''}
         </AppText>
       </View>
       {goal <= MAX_PIPS && (

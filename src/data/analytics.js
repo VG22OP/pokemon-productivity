@@ -68,6 +68,30 @@ export function bestWeekMinutes(log) {
   return Math.max(0, ...weeks.values())
 }
 
+// Streak = consecutive Indian-time days with at least one finished focus session, counted from the same log as
+// every other number (tasks and other EXP don't count). It stays alive through today until midnight: if today
+// has nothing yet, a run that ended yesterday still counts. best = the longest run on record.
+export function streakFrom(log, now = Date.now()) {
+  const days = new Set(log.filter((e) => e.kind === 'focus').map((e) => dayKey(e.t)))
+  const today = dayKey(now)
+  let current = 0
+  let t = days.has(today) ? now : now - DAY
+  while (days.has(dayKey(t))) {
+    current++
+    t -= DAY
+  }
+  let best = 0
+  let run = 0
+  let prev = null
+  for (const d of [...days].sort()) {
+    const next = prev && dayKey(Date.parse(prev + 'T12:00:00+05:30') + DAY) === d
+    run = next ? run + 1 : 1
+    best = Math.max(best, run)
+    prev = d
+  }
+  return { current, best: Math.max(best, current) }
+}
+
 export function computeAnalytics(log, now = Date.now()) {
   const focus = log.filter((e) => e.kind === 'focus')
   const minutesIn = (from, to) => focus.filter((e) => e.t >= from && e.t < to).reduce((n, e) => n + sessionMinutes(e), 0)
@@ -109,6 +133,7 @@ export function computeAnalytics(log, now = Date.now()) {
     weeklyAverage,
     heatmap: buildHeatmap(log, now),
     bestWeek: bestWeekMinutes(log),
+    streak: streakFrom(log, now),
     completion,
   }
 }

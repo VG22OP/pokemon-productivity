@@ -189,6 +189,14 @@ export function RanksScreen() {
     }
   }
 
+  // Sessions uploaded after studying offline change the board: when the queue empties, read it again.
+  const waiting = useGame((s) => s.outbox.length)
+  const lastWaiting = useRef(waiting)
+  useEffect(() => {
+    if (waiting < lastWaiting.current && boards[scope].loaded) loadFirst(scope)
+    lastWaiting.current = waiting
+  }, [waiting]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!boards[scope].loaded) loadFirst(scope)
     refreshFriends()

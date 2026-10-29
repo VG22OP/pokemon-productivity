@@ -45,8 +45,8 @@ export function ProfileCard({ username, since, avatarId, partnerLine, minutes, b
           </AppText>
           <View style={[styles.owned, { backgroundColor: c.sunken }]} accessibilityLabel={`${owned} of ${DEX_TOTAL} Pokémon owned`}>
             <PokeballIcon size={14} color={c.ink2} />
-            <AppText role="label">
-              {owned}/{DEX_TOTAL} <AppText role="label" tone="ink2">Pokémon owned</AppText>
+            <AppText role="label" fit style={{ flexShrink: 1 }}>
+              {owned}/{DEX_TOTAL} <AppText role="label" tone="ink2">owned</AppText>
             </AppText>
           </View>
         </View>
@@ -60,16 +60,16 @@ export function ProfileCard({ username, since, avatarId, partnerLine, minutes, b
           <AppText role="hud" tone="ink3">
             This week
           </AppText>
-          <AppText role="heading" style={{ color: league.color }}>
+          <AppText role="heading" fit style={{ color: league.color }}>
             {league.name} league
           </AppText>
-          <AppText role="stat" style={{ fontSize: 26, lineHeight: 30 }}>
+          <AppText role="stat" fit style={{ fontSize: 26, lineHeight: 30 }}>
             {formatMinutes(minutes)}
             <AppText role="bodyStrong" tone="ink2">
               {' '}focus
             </AppText>
           </AppText>
-          <AppText role="label" tone="ink2">
+          <AppText role="label" tone="ink2" fit>
             {next ? `${next.remaining} min to ${next.league.name}` : 'Top league'}
           </AppText>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: c.sunken, overflow: 'hidden', marginTop: 2 }}>
@@ -82,13 +82,13 @@ export function ProfileCard({ username, since, avatarId, partnerLine, minutes, b
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <View style={{ flex: 1, gap: 6 }}>
-          <AppText role="hud" tone="ink3">
+          <AppText role="hud" tone="ink3" fit>
             Current league
           </AppText>
           <LeagueBadge league={league} />
         </View>
         <View style={{ flex: 1, gap: 6 }}>
-          <AppText role="hud" tone="ink3">
+          <AppText role="hud" tone="ink3" fit>
             Highest reached
           </AppText>
           <LeagueBadge league={highest} />
@@ -100,7 +100,8 @@ export function ProfileCard({ username, since, avatarId, partnerLine, minutes, b
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 16 },
-  owned: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', height: 28, paddingHorizontal: 10, borderRadius: 10, marginTop: 4 },
+  // sized by its content (no fixed height), one line, never wider than the column: nothing spills or overlaps
+  owned: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 10, marginTop: 4 },
   rule: { height: StyleSheet.hairlineWidth },
   edit: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 3 },
 })

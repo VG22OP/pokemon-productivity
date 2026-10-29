@@ -2,15 +2,18 @@ import { useState } from 'react'
 import { ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useGameState, setSound, setNotify, setDailyGoal, setAutoBreak, setLongBreakEvery, resetAll } from '../store/game'
-import { GOAL_MIN, GOAL_MAX, LONG_BREAK_EVERY, XP_QUEST } from '../data/pokemon'
+import { useGameState, setSound, setNotify, setDailyGoal, setAutoBreak, setLongBreakEvery, setAlarm, setAlarmOption, resetAll } from '../store/game'
+import { GOAL_MIN, GOAL_MAX, LONG_BREAK_EVERY } from '../data/pokemon'
 import { closeSettings } from '../store/ui'
+import { previewAlarm } from '../services/alarm'
+import { ALARM_VOLUMES, ALARM_RING_SECONDS, ALARM_TONES, formatRing } from '../logic/alarmSettings'
 import { useTheme } from '../theme/ThemeContext'
 import { feedback } from '../services/feedback'
 import { AppText } from '../components/ui/AppText'
 import { Button } from '../components/ui/Button'
 import { PressableScale } from '../components/ui/PressableScale'
 import { SectionLabel } from '../components/ui/SectionLabel'
+import { Segmented } from '../components/ui/Segmented'
 import { GUTTER } from '../components/ui/Screen'
 
 // Raised surfaces: a faint light wash with a light rim and a thick dark ledge underneath, so every card and
@@ -56,11 +59,12 @@ function Row({ icon, tint, title, detail, right }) {
   )
 }
 
-function Toggle({ value, onChange, label }) {
+function Toggle({ value, onChange, label, off }) {
   const { c, h } = useTheme()
   return (
     <Switch
       value={value}
+      disabled={off}
       onValueChange={(on) => {
         feedback.tap()
         onChange(on)
@@ -74,7 +78,8 @@ function Toggle({ value, onChange, label }) {
 }
 
 // − 4 +: a small glass stepper for a whole number between min and max.
-function Stepper({ value, min, max, onChange, label, off }) {
+// format: how the number is shown (e.g. a percentage)
+function Stepper({ value, min, max, onChange, label, off, format = String }) {
   const { c } = useTheme()
   const step = (by) => () => {
     const next = Math.min(max, Math.max(min, value + by))
@@ -91,13 +96,71 @@ function Stepper({ value, min, max, onChange, label, off }) {
     </PressableScale>
   )
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: off ? 0.4 : 1 }} accessibilityLabel={`${label}: ${value}`} accessibilityState={{ disabled: !!off }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: off ? 0.4 : 1 }} accessibilityLabel={`${label}: ${format(value)}`} accessibilityState={{ disabled: !!off }}>
       {btn('remove', -1, value <= min, `Lower ${label}`)}
-      <AppText role="bodyStrong" style={{ minWidth: 22, textAlign: 'center', fontVariant: ['tabular-nums'] }}>
-        {value}
+      <AppText role="bodyStrong" fit style={{ minWidth: 44, textAlign: 'center', fontVariant: ['tabular-nums'] }}>
+        {format(value)}
       </AppText>
       {btn('add', 1, value >= max, `Raise ${label}`)}
     </View>
+  )
+}
+
+// How the alarm rings: tone, loudness (index into ALARM_VOLUMES), vibration, ring length, gentle start, and a test.
+// Dimmed and locked while the alarm itself is off.
+function AlarmOptions({ settings }) {
+  const off = !settings.alarm
+  const vol = ALARM_VOLUMES.indexOf(settings.alarmVolume)
+  const ring = ALARM_RING_SECONDS.indexOf(settings.alarmRingSec)
+  // picking a tone plays a few seconds of it, so the choice is heard, not guessed
+  const pickTone = (alarmTone) => {
+    setAlarmOption({ alarmTone })
+    previewAlarm({ ...settings, alarmTone })
+  }
+  return (
+    <>
+      <Card>
+        <Row icon="musical-notes-outline" title="Alarm tone" detail={off ? 'Turn on Alarm to use this' : 'Plays in the app and with the screen off'} />
+        <View style={{ paddingBottom: 14 }}>
+          <Segmented label="Alarm tone" options={ALARM_TONES} value={settings.alarmTone} onChange={pickTone} disabled={off} />
+        </View>
+      </Card>
+      <Card>
+        <Row
+          icon="volume-high-outline"
+          title="Alarm volume"
+          detail={off ? 'Turn on Alarm to use this' : 'In the app. In the background the phone’s alarm volume is used'}
+          right={<Stepper value={vol} min={0} max={ALARM_VOLUMES.length - 1} format={(i) => `${Math.round(ALARM_VOLUMES[i] * 100)}%`} onChange={(i) => setAlarmOption({ alarmVolume: ALARM_VOLUMES[i] })} label="alarm volume" off={off} />}
+        />
+      </Card>
+      <Card>
+        <Row
+          icon="phone-portrait-outline"
+          title="Vibration"
+          detail="Vibrate in a repeating pattern while it rings"
+          right={<Toggle value={settings.alarmVibrate} onChange={(on) => setAlarmOption({ alarmVibrate: on })} label="Alarm vibration" off={off} />}
+        />
+      </Card>
+      <Card>
+        <Row
+          icon="hourglass-outline"
+          title="Ring for"
+          detail="Stops by itself after this if you don’t"
+          right={<Stepper value={ring} min={0} max={ALARM_RING_SECONDS.length - 1} format={(i) => formatRing(ALARM_RING_SECONDS[i])} onChange={(i) => setAlarmOption({ alarmRingSec: ALARM_RING_SECONDS[i] })} label="ring length" off={off} />}
+        />
+      </Card>
+      <Card>
+        <Row
+          icon="trending-up"
+          title="Gentle start"
+          detail="Start quiet and get louder over 10 seconds"
+          right={<Toggle value={settings.alarmRamp} onChange={(on) => setAlarmOption({ alarmRamp: on })} label="Gentle start" off={off} />}
+        />
+      </Card>
+      <Card onPress={off ? undefined : () => previewAlarm(settings)} label="Test alarm">
+        <Row icon="play-circle-outline" title="Test alarm" detail="Hear and feel it for a few seconds" right={<Ionicons name="play" size={18} color={off ? 'rgba(255,255,255,0.3)' : '#FFFFFF'} />} />
+      </Card>
+    </>
   )
 }
 
@@ -128,7 +191,7 @@ export function SettingsScreen() {
             <Row
               icon="flag-outline"
               title="Daily goal"
-              detail={`Sessions per day · +${XP_QUEST} EXP when reached`}
+              detail={`Sessions per day · pays ½ EXP per minute you focused that day · a change applies from tomorrow`}
               right={<Stepper value={settings.dailyGoal} min={GOAL_MIN} max={GOAL_MAX} onChange={setDailyGoal} label="daily goal" />}
             />
           </Card>
@@ -148,6 +211,15 @@ export function SettingsScreen() {
               right={<Stepper value={settings.longBreakEvery} min={LONG_BREAK_EVERY.min} max={LONG_BREAK_EVERY.max} onChange={setLongBreakEvery} label="long break interval" off={!settings.autoBreak} />}
             />
           </Card>
+          <Card>
+            <Row
+              icon={settings.alarm ? 'alarm' : 'alarm-outline'}
+              title="Alarm"
+              detail="Rings when focus, a break or a long break ends, until you stop it"
+              right={<Toggle value={settings.alarm} onChange={setAlarm} label="Alarm" />}
+            />
+          </Card>
+          <AlarmOptions settings={settings} />
           <Card>
             <Row
               icon={settings.notify ? 'notifications' : 'notifications-off'}

@@ -6,7 +6,7 @@ import { useGameState } from '../store/game'
 import { useAccount, signOut } from '../store/account'
 import { openSettings } from '../store/ui'
 import { usePokemon } from '../hooks/usePokemon'
-import { useWeekMinutes } from '../hooks/useWeekMinutes'
+import { useStudyLog } from '../store/study'
 import { computeAnalytics, formatMinutes, formatTotalTime, focusByHour } from '../data/analytics'
 import { earnedLeagues, LEAGUES } from '../data/leagues'
 import { STREAK_BONUS_CAP } from '../data/pokemon'
@@ -80,29 +80,28 @@ function StreakCard({ days, best, week }) {
           <AppText role="heading">{best} days</AppText>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {week.map((d, i) => (
-            <View key={i} style={{ alignItems: 'center', gap: 4 }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: d.minutes > 0 ? h.accent : c.sunken, borderWidth: d.isToday ? 1.5 : 0, borderColor: c.ink }}>
-                {d.minutes > 0 && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
-              </View>
-              <AppText role="caption" tone={d.isToday ? 'ink' : 'ink3'}>
-                {d.label}
-              </AppText>
+      {/* the week spans the card; the details sit on their own line below, so nothing runs off the edge */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        {week.map((d, i) => (
+          <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+            <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: d.minutes > 0 ? h.accent : c.sunken, borderWidth: d.isToday ? 1.5 : 0, borderColor: c.ink }}>
+              {d.minutes > 0 && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
             </View>
-          ))}
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 2 }}>
-          {live && bonus >= 2 ? (
-            <AppText role="label" style={{ color: h.accentInk }}>
-              {`+${bonus} EXP per session`}
+            <AppText role="caption" tone={d.isToday ? 'ink' : 'ink3'} fit>
+              {d.label}
             </AppText>
-          ) : null}
-          <AppText role="caption" tone="ink3">
-            {active}/7 days this week
+          </View>
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <AppText role="caption" tone="ink3" fit style={{ flexShrink: 1 }}>
+          {active}/7 days this week
+        </AppText>
+        {live && bonus >= 2 ? (
+          <AppText role="label" fit style={{ color: h.accentInk, flexShrink: 1 }}>
+            {`+${bonus} EXP per session`}
           </AppText>
-        </View>
+        ) : null}
       </View>
     </View>
   )
@@ -111,11 +110,13 @@ function StreakCard({ days, best, week }) {
 export function ProfileScreen() {
   const insets = useSafeAreaInsets()
   const { c, h } = useTheme()
-  const { log, streak, settings, dex } = useGameState()
+  const { settings, dex } = useGameState()
   const { profile } = useAccount()
-  const { name, level, spriteId, streakDays } = usePokemon()
+  const { name, level, spriteId } = usePokemon()
+  // one study log for every number on this screen: the server's sessions plus any not uploaded yet
+  const { log, fromServer } = useStudyLog(useAccount((s) => s.user?.id))
   const a = useMemo(() => computeAnalytics(log), [log])
-  const week = useWeekMinutes(a.thisWeek)
+  const week = { minutes: a.thisWeek, fromServer }
   const hoursData = useMemo(() => focusByHour(log), [log])
 
   const since = profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : null
@@ -180,11 +181,11 @@ export function ProfileScreen() {
 
       <Reveal index={3} style={{ gap: 10 }}>
         <SectionLabel>Insights</SectionLabel>
-        <StreakCard days={streakDays} best={streak.best} week={a.days} />
+        <StreakCard days={a.streak.current} best={a.streak.best} week={a.days} />
         <FocusHours data={hoursData} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <StatCard icon="stats-chart-outline" value={formatMinutes(a.weeklyAverage)} unit="a day" label="Weekly average" />
-          <StatCard icon="flame" value={String(streakDays)} unit={streakDays === 1 ? 'day in a row' : 'days in a row'} label="Current streak" />
+          <StatCard icon="flame" value={String(a.streak.current)} unit={a.streak.current === 1 ? 'day in a row' : 'days in a row'} label="Current streak" />
           <StatCard icon="time-outline" value={formatTotalTime(a.totalMinutes)} unit="all time" label="Total focus" />
         </View>
       </Reveal>

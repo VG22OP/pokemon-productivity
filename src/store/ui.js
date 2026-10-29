@@ -3,7 +3,7 @@ import { create } from 'zustand'
 // Transient UI state (never persisted).
 // moments: full-screen reward beats (evolve / mastered), shown one at a time in order.
 // heldXp: EXP already saved but not yet shown, so the bar fills after the attack instead of before it.
-const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false })
+const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false, alarm: null })
 
 export const useUi = create(initialUi)
 

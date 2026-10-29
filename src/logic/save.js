@@ -6,6 +6,7 @@
 //  - Additive only: a field missing from an old save gets a default, it never erases anything else.
 //  - Running it twice gives the same result, so a migration can never award anything twice.
 //  - Nothing is invented: progress (xp, dex, mastered, roster, log) is copied as it was found.
+import { ALARM_DEFAULTS, normalizeAlarm } from './alarmSettings.js'
 import { MODES, MODE_LIMITS, FOCUS_DEFAULT, DAILY_GOAL, getLine, species, stageFor, levelFor, clampModeMinutes, clampDailyGoal, clampLongBreakEvery } from '../data/pokemon.js'
 
 export const initialGame = () => ({
@@ -17,14 +18,41 @@ export const initialGame = () => ({
   tasks: [], // { id, title, done, rewarded }
   streak: { current: 0, best: 0, last: null },
   daily: { day: null, sessions: 0, claimed: false },
-  settings: { sound: true, notify: true, focusMinutes: FOCUS_DEFAULT, breakMinutes: 5, longBreakMinutes: 15, dailyGoal: DAILY_GOAL, avatar: null, autoBreak: false, longBreakEvery: 4 },
+  settings: { sound: true, notify: true, focusMinutes: FOCUS_DEFAULT, breakMinutes: 5, longBreakMinutes: 15, dailyGoal: DAILY_GOAL, avatar: null, autoBreak: false, longBreakEvery: 4, ...ALARM_DEFAULTS },
   timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0 },
   log: [], // { t, kind: 'focus' | 'quit' | 'task', minutes? } — source for the profile analytics
   outbox: [], // finished focus sessions waiting to be uploaded to the leaderboard
+  pokemonEpoch: 0, // bumped by a deliberate server-side reset of Pokémon progress (see pokemonResetFrom)
+  wipeEpoch: 0, // bumped by a deliberate server-side wipe of the whole game (see wipeFrom)
 })
 
 // Fields that make up the trainer's cloud save (the timer and upload queue stay on the device).
-export const SYNC_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex', 'tasks', 'streak', 'daily', 'settings', 'log']
+export const SYNC_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex', 'tasks', 'streak', 'daily', 'settings', 'log', 'pokemonEpoch', 'wipeEpoch']
+
+// The Pokémon side of a save: what a Pokémon reset clears. History (log, streak, daily, tasks) is never part of it.
+export const POKEMON_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex']
+
+// The cloud save carries a newer Pokémon reset than this device has seen: take its Pokémon fields as they are
+// (and drop the chosen picture), keep everything else from this device. Returns null when there is nothing to apply.
+export function pokemonResetFrom(local, cloudData) {
+  const epoch = Number(cloudData?.pokemonEpoch) || 0
+  if (epoch <= (Number(local?.pokemonEpoch) || 0)) return null
+  const fresh = adoptFromCloud(cloudData)
+  return {
+    ...Object.fromEntries(POKEMON_KEYS.map((k) => [k, fresh[k]])),
+    settings: { ...local.settings, avatar: fresh.settings.avatar },
+    pokemonEpoch: epoch,
+  }
+}
+
+// The cloud save carries a newer full wipe than this device has seen: the cloud save replaces this device's
+// game entirely, and sessions still waiting to upload are dropped (they belong to the wiped history).
+// The running timer is kept. Returns null when there is nothing to apply.
+export function wipeFrom(local, cloudData) {
+  const epoch = Number(cloudData?.wipeEpoch) || 0
+  if (epoch <= (Number(local?.wipeEpoch) || 0)) return null
+  return { ...adoptFromCloud(cloudData), outbox: [], wipeEpoch: epoch }
+}
 
 export const totalMsFor = (mode, settings) => clampModeMinutes(mode, settings?.[MODE_LIMITS[mode].key]) * 60000
 
@@ -41,6 +69,7 @@ export const normalizeSettings = (s) => {
     dailyGoal: clampDailyGoal(merged.dailyGoal),
     // the trainer's picture: a species id, or null to show the partner
     autoBreak: !!merged.autoBreak,
+    ...normalizeAlarm(merged),
     longBreakEvery: clampLongBreakEvery(merged.longBreakEvery),
     avatar: species(merged.avatar) ? merged.avatar : null,
   }
@@ -98,6 +127,8 @@ export function normalizeGame(saved) {
     timer: normalizeTimer(saved.timer, settings),
     log: arrayOr(saved.log, []),
     outbox: arrayOr(saved.outbox, []),
+    pokemonEpoch: Number(saved.pokemonEpoch) || 0,
+    wipeEpoch: Number(saved.wipeEpoch) || 0,
   }
 }
 

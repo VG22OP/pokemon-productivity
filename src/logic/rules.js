@@ -2,7 +2,7 @@
 // tests/rules.test.mjs checks them. Keeping the arithmetic here is what makes "exactly once"
 // checkable: every function takes the state it needs and returns the new values.
 import {
-  XP_PER_LEVEL, MASTER_LEVEL, MEGA_LEVEL, MAX_ACTIVE_TASKS, getLine, levelFor, stageFor, isFinalNormal, focusXp, streakBonus,
+  questXp, XP_PER_LEVEL, MASTER_LEVEL, MEGA_LEVEL, MAX_ACTIVE_TASKS, getLine, levelFor, stageFor, isFinalNormal, focusXp, streakBonus,
 } from '../data/pokemon.js'
 
 export const lineKeyOf = (partner) => (partner ? `${partner.region}-${partner.index}` : null)
@@ -108,9 +108,22 @@ export function toggleTaskIn(tasks, id) {
 
 // ---- daily goal ----
 // Counts one finished focus session for today. `claimed` flips once, when the goal is first met.
-export function countSession(daily, today, goal) {
+//  - the goal is locked for the day the first time it counts (`daily.goal`): changing it in Settings applies
+//    from the next day, so it can't be lowered to finish early or raised to complete it a second time
+//  - the reward is paid once a day and is worth half an EXP per minute focused that day (questXp)
+// minutes: the length of the session just finished. Returns the reward as `questXp` when the goal completes.
+export function countSession(daily, today, goal, minutes = 0) {
   const current = daily.day === today ? daily : { day: today, sessions: 0, claimed: false }
+  const lockedGoal = current.goal ?? goal
   const sessions = current.sessions + 1
-  const completesQuest = sessions >= goal && !current.claimed
-  return { daily: { ...current, sessions, claimed: current.claimed || completesQuest }, completesQuest }
+  const total = (current.minutes ?? 0) + minutes
+  const completesQuest = sessions >= lockedGoal && !current.claimed
+  return {
+    daily: { ...current, goal: lockedGoal, sessions, minutes: total, claimed: current.claimed || completesQuest, ...(completesQuest ? { reward: questXp(total) } : {}) },
+    completesQuest,
+    questXp: completesQuest ? questXp(total) : 0,
+  }
 }
+
+// Today's goal as it will be judged: the locked one once the day has started, else the setting.
+export const goalFor = (daily, today, settingGoal) => (daily.day === today && daily.goal ? daily.goal : settingGoal)

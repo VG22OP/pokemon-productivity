@@ -27,11 +27,11 @@ export function Heatmap({ heatmap }) {
 
   return (
     <View style={{ gap: 12 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <AppText role="label" tone="ink2">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+        <AppText role="label" tone="ink2" fit style={{ flexShrink: 1 }}>
           {pick ? dateLabel(pick.key) : `Last ${weeks} weeks`}
         </AppText>
-        <AppText role="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>
+        <AppText role="bodyStrong" fit style={{ fontVariant: ['tabular-nums'] }}>
           {pick ? (pick.minutes ? formatMinutes(pick.minutes) : 'No focus') : `${heatmap.activeDays} active days`}
         </AppText>
       </View>
@@ -39,9 +39,9 @@ export function Heatmap({ heatmap }) {
       {width > 0 && (
         <View accessibilityLabel={`Focus heatmap: ${heatmap.activeDays} active days in the last ${weeks} weeks`}>
           {/* month labels sit above the first week of each month */}
-          <View style={{ height: 14, marginLeft: LABEL_W }}>
+          <View style={{ height: 18, marginLeft: LABEL_W }}>
             {heatmap.months.filter((m, i, all) => !(all[i + 1] && all[i + 1].week - m.week < 2)).map((m) => (
-              <AppText key={`${m.week}-${m.label}`} role="caption" tone="ink3" style={{ position: 'absolute', left: m.week * (cell + GAP) }}>
+              <AppText key={`${m.week}-${m.label}`} role="caption" tone="ink3" numberOfLines={1} maxFontSizeMultiplier={1} style={{ position: 'absolute', left: m.week * (cell + GAP), fontSize: 11, lineHeight: 16 }}>
                 {m.label}
               </AppText>
             ))}
@@ -49,8 +49,9 @@ export function Heatmap({ heatmap }) {
           <View style={{ flexDirection: 'row' }}>
             <View style={{ width: LABEL_W, gap: GAP }}>
               {DAY_LABELS.map((d, i) => (
-                <View key={i} style={{ height: cell, justifyContent: 'center' }}>
-                  <AppText role="caption" tone="ink3">
+                <View key={i} style={{ height: cell, justifyContent: 'center', overflow: 'visible' }}>
+                  {/* tiny axis labels stay tiny: sized to the cell and not scaled up with the phone's text size */}
+                  <AppText role="caption" tone="ink3" numberOfLines={1} maxFontSizeMultiplier={1} style={{ fontSize: Math.min(10, cell), lineHeight: cell + 2 }}>
                     {d}
                   </AppText>
                 </View>
@@ -91,27 +92,29 @@ export function Heatmap({ heatmap }) {
         </View>
       )}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <AppText role="caption" tone="ink3">
-          Minutes of focus per day
-        </AppText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={`Shades: ${HEAT_LEVELS.map((l) => l.label).join(', ')}`}>
-          <AppText role="caption" tone="ink3" style={{ marginRight: 2 }}>
-            Less
+      {/* the legend gets its own lines, so it fits at any phone text size */}
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <AppText role="caption" tone="ink3" fit style={{ flexShrink: 1 }}>
+            Minutes of focus per day
           </AppText>
-          {HEAT_LEVELS.map((l) => (
-            <View key={l.level} style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: c.sunken, overflow: 'hidden' }}>
-              {l.level > 0 && <View style={{ flex: 1, backgroundColor: h.chart, opacity: SHADE[l.level] }} />}
-            </View>
-          ))}
-          <AppText role="caption" tone="ink3" style={{ marginLeft: 2 }}>
-            More
-          </AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={`Shades: ${HEAT_LEVELS.map((l) => l.label).join(', ')}`}>
+            <AppText role="caption" tone="ink3" maxFontSizeMultiplier={1}>
+              Less
+            </AppText>
+            {HEAT_LEVELS.map((l) => (
+              <View key={l.level} style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: c.sunken, overflow: 'hidden' }}>
+                {l.level > 0 && <View style={{ flex: 1, backgroundColor: h.chart, opacity: SHADE[l.level] }} />}
+              </View>
+            ))}
+            <AppText role="caption" tone="ink3" maxFontSizeMultiplier={1}>
+              More
+            </AppText>
+          </View>
         </View>
-      </View>
-      <AppText role="caption" tone="ink3">
-        {HEAT_LEVELS.slice(1).map((l) => l.label).join(' · ')}
-      </AppText>
-    </View>
+        <AppText role="caption" tone="ink3">
+          {HEAT_LEVELS.slice(1).map((l) => l.label).join(' · ')}
+        </AppText>
+      </View>    </View>
   )
 }

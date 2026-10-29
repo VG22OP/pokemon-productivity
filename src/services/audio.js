@@ -1,5 +1,5 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
-import { SFX, CRIES } from '../data/sounds'
+import { SFX, CRIES, ALARM, ALARM_TONE_SOURCES } from '../data/sounds'
 
 // Kept soft on purpose: cries and tap sounds play a lot, so they sit well under full volume.
 const VOLUME = { sfx: 0.35, tap: 0.28, cry: 0.25, music: 0.6 }
@@ -89,4 +89,44 @@ export function playCry(id) {
   if (!CRIES[id]) return
   players[`cry-${id}`] ??= makePlayer(CRIES[id], VOLUME.cry)
   replay(players[`cry-${id}`])
+}
+
+// ---- alarm ----
+// Rings on a loop until stopped (services/alarm.js decides when). It has its own on/off setting, so it
+// still rings when the general Sound toggle is off: an alarm that can be muted by accident isn't one.
+let alarm = null
+
+// volume 0..1; ramp: start quiet and rise to `volume` over ~10 s (a gentler wake-up); tone: an ALARM_TONES key
+let rampTimer = null
+export function startAlarmSound(volume = 1, ramp = false, tone = 'classic') {
+  stopAlarmSound()
+  try {
+    alarm = createAudioPlayer(ALARM_TONE_SOURCES[tone] ?? ALARM)
+    alarm.loop = true
+    alarm.volume = ramp ? volume * 0.15 : volume
+    alarm.play()
+    if (ramp) {
+      let step = 0
+      rampTimer = setInterval(() => {
+        step++
+        if (alarm) alarm.volume = volume * Math.min(1, 0.15 + step * 0.085)
+        if (step >= 10) clearInterval(rampTimer)
+      }, 1000)
+    }
+  } catch (error) {
+    console.warn('PokeFocus: alarm sound failed', error)
+    alarm = null
+  }
+}
+
+export function stopAlarmSound() {
+  clearInterval(rampTimer)
+  if (!alarm) return
+  try {
+    alarm.pause()
+    alarm.remove()
+  } catch {
+    /* already released */
+  }
+  alarm = null
 }

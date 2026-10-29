@@ -31,6 +31,7 @@ export const api = {
   me: () => request('/me'),
   updateMe: (patch) => request('/me', { method: 'PUT', body: patch }),
   usernameAvailable: (name) => request(`/usernames/${encodeURIComponent(name)}`, { auth: false }),
+  mySessions: () => request('/sessions'),
   uploadSessions: (sessions) => request('/sessions', { method: 'POST', body: { sessions } }),
   leaderboard: ({ signedIn, scope = 'global', offset = 0, limit = 20 }) =>
     request(`/leaderboard?scope=${scope}&offset=${offset}&limit=${limit}`, { auth: signedIn }),

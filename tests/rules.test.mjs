@@ -188,3 +188,36 @@ test('100 EXP per task walks a Mega-capable partner through every real milestone
   assert.equal(seen.mega >= 32, true)
   assert.equal(dex[258] && dex[259] && dex[260] && dex[10064], true, 'every form, Mega last, is registered')
 })
+
+
+test('daily goal anti-cheat: the goal is locked for the day, changes apply tomorrow', () => {
+  const D = '2026-10-29'
+  let r = countSession({ day: null, sessions: 0, claimed: false }, D, 1, 25) // goal 1 met
+  assert.equal(r.completesQuest, true)
+  // raise the goal to 2 and finish another session the same day: no second reward
+  r = countSession(r.daily, D, 2, 25)
+  assert.equal(r.completesQuest, false)
+  assert.equal(r.daily.goal, 1, 'today is still judged by the goal it started with')
+  r = countSession(r.daily, D, 3, 25)
+  assert.equal(r.completesQuest, false)
+  // lowering the goal mid-day doesn't finish it early either
+  let low = countSession({ day: null, sessions: 0, claimed: false }, D, 4, 25)
+  low = countSession(low.daily, D, 1, 25)
+  assert.equal(low.completesQuest, false, 'still needs 4 today')
+  // the next day uses the new setting
+  const next = countSession(r.daily, '2026-10-30', 3, 25)
+  assert.equal(next.daily.goal, 3)
+})
+
+test('daily goal reward: half an EXP per focus minute that day', () => {
+  const D = '2026-10-29'
+  let r = { daily: { day: null, sessions: 0, claimed: false } }
+  for (let i = 0; i < 4; i++) r = countSession(r.daily, D, 4, 25)
+  assert.equal(r.questXp, 50, '4 × 25 min = 100 min → 50 EXP, as before')
+  const tiny = countSession({ day: null, sessions: 0, claimed: false }, D, 1, 1)
+  assert.equal(tiny.questXp, 1, 'a goal met with a 1-minute session is worth almost nothing')
+  let big = { daily: { day: null, sessions: 0, claimed: false } }
+  for (let i = 0; i < 4; i++) big = countSession(big.daily, D, 4, 60)
+  assert.equal(big.questXp, 120, 'four hours → 120 EXP')
+  assert.equal(big.daily.reward, 120)
+})

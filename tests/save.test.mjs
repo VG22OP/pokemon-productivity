@@ -177,3 +177,64 @@ test('auto break settings default off and are clamped; the cycle counter survive
   assert.equal(d.settings.longBreakEvery, 4)
   assert.equal(d.timer.cycle, 0)
 })
+
+test('a server-side Pokémon reset wins over local Pokémon progress but keeps local history', async () => {
+  const { pokemonResetFrom } = await import('../src/logic/save.js')
+  const local = { ...normalizeGame(v4()), settings: { ...normalizeGame(v4()).settings, avatar: 25, focusMinutes: 40 } }
+  const cloud = { ...local, partner: null, companion: null, mastered: [], roster: {}, dex: {}, settings: { sound: true }, pokemonEpoch: 1 }
+  const r = pokemonResetFrom(local, cloud)
+  assert.equal(r.partner, null)
+  assert.deepEqual(r.dex, {})
+  assert.deepEqual(r.mastered, [])
+  assert.equal(r.companion, null)
+  assert.equal(r.settings.avatar, null)
+  assert.equal(r.settings.focusMinutes, 40, 'other settings stay as on this device')
+  assert.equal(r.pokemonEpoch, 1)
+  for (const k of ['log', 'streak', 'daily', 'tasks']) assert.equal(k in r, false, `${k} is never touched`)
+  assert.equal(pokemonResetFrom({ ...local, pokemonEpoch: 1 }, cloud), null, 'applied once only')
+  assert.equal(pokemonResetFrom(local, { ...cloud, pokemonEpoch: 0 }), null)
+  assert.equal(normalizeGame(v4()).pokemonEpoch, 0)
+})
+
+test('the alarm setting defaults to on for old saves and keeps an explicit off', () => {
+  assert.equal(normalizeGame(v4()).settings.alarm, true)
+  assert.equal(normalizeGame({ ...v4(), settings: { alarm: false } }).settings.alarm, false)
+})
+
+test('alarm details: defaults for old saves, out-of-range values snap to the allowed ones', async () => {
+  const { normalizeAlarm, ALARM_DEFAULTS } = await import('../src/logic/alarmSettings.js')
+  const d = normalizeGame(v4()).settings
+  for (const [k, v] of Object.entries(ALARM_DEFAULTS)) assert.equal(d[k], v, k)
+  assert.deepEqual(normalizeAlarm({ alarmVolume: 0.6, alarmRingSec: 5000, alarmVibrate: false, alarmRamp: 1 }), { alarm: true, alarmVolume: 0.5, alarmVibrate: false, alarmRingSec: 120, alarmRamp: true, alarmTone: 'classic' })
+  assert.equal(normalizeAlarm({ alarmVolume: 'loud' }).alarmVolume, 1)
+})
+
+test('a current-version save missing newer settings gets their defaults on load, and nothing else changes', () => {
+  const saved = normalizeGame(v4())
+  delete saved.settings.alarm
+  delete saved.settings.alarmVolume
+  delete saved.settings.alarmRingSec
+  delete saved.settings.longBreakEvery
+  const loaded = normalizeGame(saved)
+  assert.equal(loaded.settings.alarm, true)
+  assert.equal(loaded.settings.alarmVolume, 1)
+  assert.equal(loaded.settings.alarmRingSec, 60)
+  assert.equal(loaded.settings.longBreakEvery, 4)
+  assert.deepEqual(loaded.partner, saved.partner)
+  assert.deepEqual(loaded.log, saved.log)
+  assert.deepEqual(loaded.dex, saved.dex)
+})
+
+test('a full wipe in the cloud replaces the whole game once and drops the upload queue', async () => {
+  const { wipeFrom } = await import('../src/logic/save.js')
+  const local = { ...normalizeGame(v4()), outbox: [{ id: 'x', minutes: 25 }], log: [{ t: 1, kind: 'focus', minutes: 25 }], wipeEpoch: 0 }
+  const cloud = { partner: null, dex: {}, log: [], tasks: [], settings: { sound: false }, pokemonEpoch: 2, wipeEpoch: 1 }
+  const w = wipeFrom(local, cloud)
+  assert.equal(w.partner, null)
+  assert.deepEqual(w.log, [])
+  assert.deepEqual(w.outbox, [])
+  assert.equal(w.settings.sound, false)
+  assert.equal(w.wipeEpoch, 1)
+  assert.equal(wipeFrom({ ...local, wipeEpoch: 1 }, cloud), null, 'applied once only')
+  assert.equal(normalizeGame(v4()).wipeEpoch, 0)
+})

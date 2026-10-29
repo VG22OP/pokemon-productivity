@@ -8,6 +8,19 @@ import { checkSession, overlaps, OVERLAP_WINDOW_MS, type Rejection, type Session
 const sessions = new Hono<{ Variables: AuthVars }>()
 sessions.use('*', requireUser)
 
+// The caller's own accepted sessions, oldest first. This is the one record of how much a trainer has
+// studied: the app builds every study-hours number (profile, heatmap, shields, league) from it, so they
+// always match the leaderboard, which sums the same rows.
+sessions.get('/', async (c) => {
+  const rows = await db
+    .select({ id: focusSessions.id, minutes: focusSessions.minutes, endedAt: focusSessions.endedAt })
+    .from(focusSessions)
+    .where(eq(focusSessions.userId, c.get('userId')!))
+    .orderBy(focusSessions.endedAt)
+    .limit(5000)
+  return c.json({ sessions: rows.map((r) => ({ id: r.id, minutes: r.minutes, endedAt: r.endedAt.toISOString() })) })
+})
+
 // Accepts a batch from the device outbox. Each session must be a whole number of minutes from 1 to 60,
 // not in the future or older than two weeks, and must not overlap another of this trainer's sessions.
 // (See sessionRules.ts for what that does and doesn't prove.) A session sent twice is stored once.
