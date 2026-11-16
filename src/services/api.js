@@ -30,6 +30,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}, retried
 export const api = {
   me: () => request('/me'),
   updateMe: (patch) => request('/me', { method: 'PUT', body: patch }),
+  setTraining: (until) => request('/me/training', { method: 'PUT', body: { until } }), // ISO end time, or null
   usernameAvailable: (name) => request(`/usernames/${encodeURIComponent(name)}`, { auth: false }),
   mySessions: () => request('/sessions'),
   uploadSessions: (sessions) => request('/sessions', { method: 'POST', body: { sessions } }),

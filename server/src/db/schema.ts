@@ -13,6 +13,8 @@ export const profiles = pgTable(
     partnerLevel: integer('partner_level'),
     // the species the trainer chose as their picture (null: show the partner). Additive column; old rows keep null.
     avatarSpecies: integer('avatar_species'),
+    // while a focus session runs: when it ends. Friends see "Training" until then (null: not training).
+    trainingUntil: timestamp('training_until', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

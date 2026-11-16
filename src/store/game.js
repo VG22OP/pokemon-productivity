@@ -10,7 +10,7 @@ import {
 import { dayKey, DAY_MS } from '../data/time'
 import { streakFrom } from '../data/analytics'
 import { initialGame, normalizeGame, totalMsFor } from '../logic/save'
-import { goalFor, advance, switchPartner, canMoveOn, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
+import { goalFor, advance, switchPartner, newStartersLeft, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
 import { toast, triggerAttack, triggerLevelUp, triggerReact, holdXp, pushMoment, closeChooser, resetUi } from './ui'
 import { intent } from './intent'
 import { taskXp, taskLimit } from '../dev/testMode'
@@ -102,7 +102,7 @@ const yesterdayKey = () => dayKey(Date.now() - DAY_MS)
 // Subscribes only to the five fields it reads, so a new log entry, a task tick or a timer change
 // does not re-render every screen that shows the partner.
 export function useDerived() {
-  const s = useGame(useShallow((g) => ({ partner: g.partner, daily: g.daily, dailyGoal: g.settings.dailyGoal, log: g.log, dex: g.dex })))
+  const s = useGame(useShallow((g) => ({ partner: g.partner, roster: g.roster, mastered: g.mastered, daily: g.daily, dailyGoal: g.settings.dailyGoal, log: g.log, dex: g.dex })))
   return useMemo(() => {
     const line = s.partner ? getLine(s.partner.region, s.partner.index) : null
     const xp = s.partner?.xp ?? 0
@@ -115,7 +115,7 @@ export function useDerived() {
       stage: line ? stageFor(level, line) : 0,
       xpIntoLevel: xp % XP_PER_LEVEL,
       isMastered: level >= MASTER_LEVEL,
-      canMoveOn: canMoveOn(s.partner),
+      canMoveOn: !!s.partner && newStartersLeft(s) > 0, // a new starter is waiting to be chosen (logic/rules.js)
       streakDays: streakFrom(s.log).current, // from the study log, like the profile (data/analytics.js)
       dailySessions: today ? s.daily.sessions : 0,
       // the goal the day is judged by (locked once the day started), and tomorrow's if the setting changed since
@@ -196,11 +196,12 @@ export function awardXp(amount, { text, evolveDelay = 0, soundDelay = 0, revealD
 
 // ---- partner ----
 // Choosing a partner files the outgoing one's EXP away (see logic/rules.js switchPartner) and
-// restores the chosen line's own EXP if it was raised before.
+// restores the chosen line's own EXP if it was raised before. The new partner comes home in person,
+// so any companion out on display goes back: what's on screen is what earns the EXP.
 export function choosePartner(region, index) {
   const next = switchPartner(get(), region, index)
   if (!next) return
-  set(next)
+  set({ ...next, companion: null })
   closeChooser()
 }
 
@@ -365,6 +366,19 @@ function startAutoBreak(mode) {
   if (t.running || t.mode !== 'focus' || t.left !== timerTotal(t)) return
   set({ timer: idle(mode) })
   startTimer()
+}
+
+// DEVELOPMENT ONLY (Settings > Testing): end the current session now, as if its clock had run out. It goes
+// through finishTimer, so the rewards, daily goal and celebration are the real ones. The session is recorded
+// at its full length, but its true start time travels with it, so the leaderboard server refuses it as too
+// short: only this device's progress changes. Does nothing in a release build or when no session has started.
+export function devFinishTimerNow() {
+  if (!__DEV__) return false
+  const t = get().timer
+  if (!t.running && t.left === timerTotal(t)) return false
+  set({ timer: { ...t, running: true, endsAt: Date.now() } })
+  finishTimer()
+  return true
 }
 
 function checkTimer() {

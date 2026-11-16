@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  REGIONS, species, stageFor, getLine, lineByKey, isRegionLocked, MEGA_LEVEL, MASTER_LEVEL, ALL_SPECIES_IDS, DEX_TOTAL, levelFor,
+  REGIONS, species, stageFor, getLine, lineByKey, isRegionLocked, MEGA_LEVEL, MASTER_LEVEL, ALL_SPECIES_IDS, DEX_TOTAL, levelFor, XP_PER_LEVEL,
 } from '../src/data/pokemon.js'
 
 const lines = REGIONS.flatMap((r) => r.starters)
@@ -105,13 +105,10 @@ test('Mega Steelix keeps its place: Steelix until Lv32, Mega Steelix after', () 
   assert.equal(onix.names[stageFor(32, onix)], 'Mega Steelix')
 })
 
-test('the Special groups unlock when a partner is mastered', () => {
-  const locked = REGIONS.filter((r) => r.unlock)
-  assert.ok(locked.length >= 5)
-  for (const r of locked) {
-    assert.equal(isRegionLocked(r, { mastered: [] }), true)
-    assert.equal(isRegionLocked(r, { mastered: ['kanto-0'] }), false)
-  }
+test('no starter is locked: every region and line is open from the first launch', () => {
+  const fresh = { partner: null, roster: {}, mastered: [] }
+  assert.equal(REGIONS.length >= 13, true)
+  for (const r of REGIONS) assert.equal(isRegionLocked(r, fresh), false, `${r.key} should be open`)
   assert.equal(MASTER_LEVEL, 16)
 })
 

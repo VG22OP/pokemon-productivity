@@ -87,6 +87,11 @@ export async function resetTestProgression() {
   line.ids.forEach((id) => delete dex[id])
   dex[line.ids[0]] = true
   const roster = { ...base.roster }
+  // the partner at backup time is not in the backed-up roster: file it, or a reset on another line would drop its EXP
+  if (base.partner) {
+    const key = `${base.partner.region}-${base.partner.index}`
+    roster[key] = Math.max(roster[key] ?? 0, base.partner.xp)
+  }
   delete roster[line.key]
   useGame.setState({
     partner: { ...partner, xp: 0 },

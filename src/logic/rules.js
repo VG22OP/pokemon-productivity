@@ -2,7 +2,7 @@
 // tests/rules.test.mjs checks them. Keeping the arithmetic here is what makes "exactly once"
 // checkable: every function takes the state it needs and returns the new values.
 import {
-  questXp, XP_PER_LEVEL, MASTER_LEVEL, MEGA_LEVEL, MAX_ACTIVE_TASKS, getLine, levelFor, stageFor, isFinalNormal, focusXp, streakBonus,
+  questXp, XP_PER_LEVEL, MASTER_LEVEL, MEGA_LEVEL, MAX_ACTIVE_TASKS, getLine, lineByKey, species, levelFor, stageFor, isFinalNormal, focusXp, streakBonus,
 } from '../data/pokemon.js'
 
 export const lineKeyOf = (partner) => (partner ? `${partner.region}-${partner.index}` : null)
@@ -43,6 +43,27 @@ export function canMoveOn(partner) {
   return !!line && isFinalNormal(levelFor(partner.xp), line)
 }
 
+// Every line the trainer has started. A line's forms are registered in the Pokédex the moment it is chosen, so the
+// Pokédex counts too: a line whose saved EXP went missing is still one already started, never a fresh unlock.
+export function startedLines(state) {
+  const fromDex = Object.keys(state.dex ?? {}).map((id) => species(Number(id))?.line.key)
+  return new Set([...Object.keys(state.roster ?? {}), ...(state.mastered ?? []), ...(state.partner ? [lineKeyOf(state.partner)] : []), ...fromDex].filter(Boolean))
+}
+
+// New starters are earned, not repeated: the first is free, and each line raised to its last normal form earns
+// exactly one more. Going back to a finished line (Train in the Pokédex) never earns another, because the count
+// is over every line ever started, wherever it is now: the partner, set aside in the roster, or mastered before
+// the roster existed. Returns how many new lines can still be started (0 or less: none).
+export function newStartersLeft(state) {
+  const started = startedLines(state)
+  let finished = 0
+  for (const key of started) {
+    const line = lineByKey(key)
+    if (line && canMoveOn({ region: line.region, index: line.index, xp: lineStanding(state, line).xp })) finished++
+  }
+  return 1 + finished - started.size
+}
+
 // Where a partner stands on Mega Evolution. Read-only: Mega itself is decided by stageFor(), which
 // switches to the Mega form on its own once the final normal form reaches MEGA_LEVEL.
 //   capable: the line has a canonical Mega form · atFinalForm: on its last normal evolution
@@ -62,6 +83,17 @@ export function megaStatus(partner) {
   }
 }
 
+// The EXP a line set aside resumes with. A line raised before roster existed has no filed EXP: it resumes
+// at the point it counted as mastered.
+const resumeXp = (roster, mastered, key) => Math.max(roster[key] ?? 0, mastered.includes(key) ? (MASTER_LEVEL - 1) * XP_PER_LEVEL : 0)
+
+// Where a line stands right now, whether it is the partner or set aside: its EXP, level and current form's name.
+export function lineStanding(state, line) {
+  const xp = lineKeyOf(state.partner) === line.key ? state.partner.xp : resumeXp(state.roster, state.mastered, line.key)
+  const level = levelFor(xp)
+  return { xp, level, name: line.names[stageFor(level, line)] }
+}
+
 // Make `region`/`index` the partner. The outgoing partner's EXP is filed in `roster` (never lost, never
 // lowered); a line that was raised before resumes where it was. Nothing here awards EXP or registers
 // anything new for a line the trainer has already met, so going back and forth cannot duplicate rewards.
@@ -74,9 +106,7 @@ export function switchPartner(state, region, index) {
     const outgoing = lineKeyOf(state.partner)
     roster[outgoing] = Math.max(roster[outgoing] ?? 0, state.partner.xp)
   }
-  // a line raised before roster existed has no filed EXP: it resumes at the point it counted as mastered
-  const filed = roster[key] ?? 0
-  const xp = Math.max(filed, state.mastered.includes(key) ? (MASTER_LEVEL - 1) * XP_PER_LEVEL : 0)
+  const xp = resumeXp(roster, state.mastered, key)
   delete roster[key]
   const dex = { ...state.dex }
   line.ids.slice(0, stageFor(levelFor(xp), line) + 1).forEach((id) => (dex[id] = true))

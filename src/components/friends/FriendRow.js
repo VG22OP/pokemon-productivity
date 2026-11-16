@@ -5,9 +5,10 @@ import { useTheme } from '../../theme/ThemeContext'
 import { AppText } from '../ui/AppText'
 import { PressableScale } from '../ui/PressableScale'
 import { Avatar, avatarOf } from '../ui/Avatar'
+import { TrainingBadge } from './TrainingBadge'
 
-// A trainer row with their partner. `actions` are icon buttons; a `confirm` action asks
-// once more inline (e.g. removing a friend) instead of acting on the first tap.
+// A trainer row with their partner, and "Training" while a friend has a focus session running.
+// `actions` are icon buttons; a `confirm` action asks once more inline (e.g. removing a friend) instead of acting on the first tap.
 export function FriendRow({ friend, actions = [], last }) {
   const { c, h } = useTheme()
   const [confirming, setConfirming] = useState(null)
@@ -17,10 +18,13 @@ export function FriendRow({ friend, actions = [], last }) {
       <View style={[styles.avatar, { backgroundColor: h.disc }]}>
         <Avatar id={avatarOf(friend)} size={40} />
       </View>
-      <View style={{ flex: 1 }}>
-        <AppText role="bodyStrong" fit>
-          @{friend.username}
-        </AppText>
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <AppText role="bodyStrong" fit style={{ flexShrink: 1 }}>
+            @{friend.username}
+          </AppText>
+          {friend.training ? <TrainingBadge /> : null}
+        </View>
         {friend.partnerName ? (
           <AppText role="caption" tone="ink3" fit>
             {friend.partnerName} · Lv{friend.partnerLevel}

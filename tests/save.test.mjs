@@ -41,7 +41,8 @@ test('a v4 save loads with all progress unchanged', () => {
 
 test('new fields get defaults without touching anything else', () => {
   const next = normalizeGame(v4())
-  assert.deepEqual(next.roster, {})
+  // Pikachu is registered with no EXP on file: the repair files the EXP Pikachu needed (Lv5), nothing more
+  assert.deepEqual(next.roster, { 'special-0': (getLine('special', 0).evolve[0] - 1) * 50 })
   assert.equal(next.settings.focusMinutes, 25)
   assert.equal(next.settings.dailyGoal, 4)
   assert.equal(next.settings.notify, true)
@@ -178,7 +179,7 @@ test('auto break settings default off and are clamped; the cycle counter survive
   assert.equal(d.timer.cycle, 0)
 })
 
-test('a server-side Pokémon reset wins over local Pokémon progress but keeps local history', async () => {
+test('a server-side Pokï¿½mon reset wins over local Pokï¿½mon progress but keeps local history', async () => {
   const { pokemonResetFrom } = await import('../src/logic/save.js')
   const local = { ...normalizeGame(v4()), settings: { ...normalizeGame(v4()).settings, avatar: 25, focusMinutes: 40 } }
   const cloud = { ...local, partner: null, companion: null, mastered: [], roster: {}, dex: {}, settings: { sound: true }, pokemonEpoch: 1 }
@@ -237,4 +238,22 @@ test('a full wipe in the cloud replaces the whole game once and drops the upload
   assert.equal(w.wipeEpoch, 1)
   assert.equal(wipeFrom({ ...local, wipeEpoch: 1 }, cloud), null, 'applied once only')
   assert.equal(normalizeGame(v4()).wipeEpoch, 0)
+})
+
+test('a PokÃ©dex line with lost EXP comes back at its furthest registered form, never lower and only once', async () => {
+  const { repairRoster } = await import('../src/logic/save.js')
+  const { getLine, levelFor, stageFor } = await import('../src/data/pokemon.js')
+  const squirtle = getLine('kanto', 2)
+  // Squirtle and Wartortle registered, no EXP on file: back at exactly Wartortle's level
+  const lost = { partner: { region: 'kanto', index: 1, xp: 600 }, roster: {}, mastered: [], dex: { 4: true, 7: true, 8: true } }
+  const fixed = repairRoster(lost)
+  assert.equal(stageFor(levelFor(fixed['kanto-2']), squirtle), 1)
+  assert.equal(stageFor(levelFor(fixed['kanto-2'] - 1), squirtle), 0, 'the least EXP that reaches Wartortle, no more')
+  assert.equal(fixed['kanto-1'], undefined, 'the partner keeps its own EXP')
+  assert.deepEqual(repairRoster({ ...lost, roster: fixed }), fixed, 'running it again changes nothing')
+  // EXP above the forms is never lowered; a starter registered alone needs nothing
+  assert.equal(repairRoster({ ...lost, roster: { 'kanto-2': 5000 } })['kanto-2'], 5000)
+  assert.equal(repairRoster({ ...lost, dex: { 7: true } })['kanto-2'], 0)
+  // and loading a save applies it
+  assert.equal(normalizeGame({ ...v4(), ...lost }).roster['kanto-2'], fixed['kanto-2'])
 })

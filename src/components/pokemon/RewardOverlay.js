@@ -16,7 +16,7 @@ import { styles } from './EvolutionOverlay'
 // ease-out, then sparkles burst. Offers to bring in a new partner.
 export function MasteredOverlay() {
   const insets = useSafeAreaInsets()
-  const { line } = useDerived()
+  const { line, canMoveOn } = useDerived()
   const { habitatOf } = useTheme()
   const v = useRef(new Animated.Value(0)).current
   const d = useRef(new Animated.Value(0)).current
@@ -45,19 +45,20 @@ export function MasteredOverlay() {
         <OverlayTitle
           kicker="Fully raised"
           title={line.stageNames.at(-1)}
-          caption="A new partner can join your team"
+          caption={canMoveOn ? 'A new partner can join your team' : 'Mastered. It keeps every level it earned'}
           chipColor={habitatOf(line.type).accent}
           chipText="#FFFFFF"
         />
+        {/* the new starter this line earned may already have been chosen: then there is nothing to open */}
         <Button
-          title="Unlock a new starter"
-          icon="sparkles"
+          title={canMoveOn ? 'Choose a new starter' : 'Continue'}
+          icon={canMoveOn ? 'sparkles' : undefined}
           size="large"
           shape="rounded"
           feedback="select"
           onPress={() => {
             finishMoment()
-            openChooser() // the chooser has its own "Later" if they want to come back to it
+            if (canMoveOn) openChooser() // the chooser has its own "Later" if they want to come back to it
           }}
         />      </View>
     </Animated.View>

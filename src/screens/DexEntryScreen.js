@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { species } from '../data/pokemon'
+import { useShallow } from 'zustand/react/shallow'
+import { getLine, species } from '../data/pokemon'
+import { lineKeyOf, lineStanding } from '../logic/rules'
 import { moveFor } from '../data/moves'
 import { dexNumber } from '../data/sprites'
-import { useGame, setCompanion } from '../store/game'
+import { useGame, setCompanion, choosePartner } from '../store/game'
 import { useUi, closeDexEntry, openDexEntry, toast } from '../store/ui'
 import { feedback } from '../services/feedback'
 import { ThemeProvider, useTheme } from '../theme/ThemeContext'
@@ -18,10 +20,11 @@ import { GUTTER } from '../components/ui/Screen'
 import { Habitat } from '../components/pokemon/Habitat'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { CompanionCard } from '../components/pokemon/CompanionCard'
+import { PartnerCard } from '../components/pokemon/PartnerCard'
 
 const selectDex = (s) => s.dex
 const selectCompanion = (s) => s.companion
-const selectPartnerKey = (s) => (s.partner ? `${s.partner.region}-${s.partner.index}` : null)
+const selectStanding = (s) => ({ partner: s.partner, roster: s.roster, mastered: s.mastered })
 
 // The line's forms in order; unlocked ones are tappable to switch the entry.
 function Chain({ entry, dex }) {
@@ -86,9 +89,12 @@ function Content({ entry }) {
   const { c, h } = useTheme()
   const dex = useGame(selectDex)
   const companion = useGame(selectCompanion)
-  const partnerKey = useGame(selectPartnerKey)
+  const standing = useGame(useShallow(selectStanding))
   const [moveKey, setMoveKey] = useState(0)
-  const isPartnerLine = partnerKey === entry.line.key
+  const isPartnerLine = lineKeyOf(standing.partner) === entry.line.key
+  const lineNow = lineStanding(standing, entry.line)
+  const partnerLine = standing.partner ? getLine(standing.partner.region, standing.partner.index) : null
+  const partnerName = partnerLine ? lineStanding(standing, partnerLine).name : null
   const isCompanion = companion === entry.id
   const move = moveFor(entry.type, entry.stage).name
   const habitatH = insets.top + Math.round(height * 0.42)
@@ -106,6 +112,12 @@ function Content({ entry }) {
       setCompanion(entry.id)
       toast(`${entry.name} will join your sessions`)
     }
+  }
+
+  // The line stops resting and starts earning: EXP follows the partner, so this is what "switch to it" means.
+  const train = () => {
+    choosePartner(entry.line.region, entry.line.index)
+    toast(`${lineNow.name} is your partner now`)
   }
 
   return (
@@ -163,7 +175,8 @@ function Content({ entry }) {
 
         <View style={{ gap: 10 }}>
           <SectionLabel>Sessions</SectionLabel>
-          <CompanionCard id={entry.id} name={entry.name} active={isCompanion} onToggle={toggleCompanion} />
+          <PartnerCard name={lineNow.name} level={lineNow.level} isPartner={isPartnerLine} current={partnerName} onChoose={train} />
+          <CompanionCard id={entry.id} name={entry.name} active={isCompanion} partnerName={partnerName} onToggle={toggleCompanion} />
         </View>
       </ScrollView>
     </View>

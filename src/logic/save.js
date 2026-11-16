@@ -5,9 +5,10 @@
 // Rules this file keeps:
 //  - Additive only: a field missing from an old save gets a default, it never erases anything else.
 //  - Running it twice gives the same result, so a migration can never award anything twice.
-//  - Nothing is invented: progress (xp, dex, mastered, roster, log) is copied as it was found.
+//  - Nothing is invented: progress (xp, dex, mastered, roster, log) is copied as it was found. The one repair:
+//    a line in the Pokédex whose EXP is missing gets back the EXP its furthest registered form needed (repairRoster).
 import { ALARM_DEFAULTS, normalizeAlarm } from './alarmSettings.js'
-import { MODES, MODE_LIMITS, FOCUS_DEFAULT, DAILY_GOAL, getLine, species, stageFor, levelFor, clampModeMinutes, clampDailyGoal, clampLongBreakEvery } from '../data/pokemon.js'
+import { MODES, MODE_LIMITS, FOCUS_DEFAULT, DAILY_GOAL, XP_PER_LEVEL, getLine, species, stageFor, levelFor, clampModeMinutes, clampDailyGoal, clampLongBreakEvery } from '../data/pokemon.js'
 
 export const initialGame = () => ({
   partner: null, // { region, index, xp }
@@ -92,6 +93,25 @@ function normalizeTimer(saved, settings) {
 }
 
 // Bring any saved game (current, older, or the pre-Zustand format) to the current shape.
+// The least EXP that reaches a form: none for the first, the evolution level for the others, the Mega level for Mega.
+const xpForStage = (line, stage) => (stage === 0 ? 0 : ((stage >= line.stages.length ? line.mega.level : line.evolve[stage - 1]) - 1) * XP_PER_LEVEL)
+
+// A set-aside line's EXP can only grow, and a form is registered only once it was reached. So a line in the Pokédex
+// with no EXP on file (or less than its forms needed) lost it, and it comes back at the least EXP that reaches its
+// furthest registered form: never lower than before, never past what the Pokédex shows. The partner keeps its own
+// EXP, and lines mastered before the roster existed resume from that (logic/rules.js). Running it twice changes nothing.
+export function repairRoster({ roster, dex, partner, mastered }) {
+  const out = { ...roster }
+  const partnerKey = partner ? `${partner.region}-${partner.index}` : null
+  for (const id of Object.keys(dex)) {
+    const form = species(Number(id))
+    if (!form || form.line.key === partnerKey || mastered.includes(form.line.key)) continue
+    const floor = xpForStage(form.line, form.stage)
+    out[form.line.key] = Math.max(Number(out[form.line.key]) || 0, floor)
+  }
+  return out
+}
+
 export function normalizeGame(saved) {
   const base = initialGame()
   if (!isObject(saved)) return base
@@ -113,13 +133,15 @@ export function normalizeGame(saved) {
 
   const settings = normalizeSettings(saved.settings)
   const partner = isObject(saved.partner) && getLine(saved.partner.region, saved.partner.index) ? { ...saved.partner, xp: Math.max(0, saved.partner.xp ?? 0) } : null
+  const mastered = arrayOr(saved.mastered, [])
+  const dex = isObject(saved.dex) ? saved.dex : {}
   return {
     ...base,
     partner,
     companion: species(saved.companion) ? saved.companion : null,
-    mastered: arrayOr(saved.mastered, []),
-    roster: isObject(saved.roster) ? saved.roster : {},
-    dex: isObject(saved.dex) ? saved.dex : {},
+    mastered,
+    roster: repairRoster({ roster: isObject(saved.roster) ? saved.roster : {}, dex, partner, mastered }),
+    dex,
     tasks: arrayOr(saved.tasks, []).map(({ id, title, done, rewarded }) => ({ id, title, done: !!done, rewarded: !!rewarded })),
     streak: isObject(saved.streak) ? { ...base.streak, ...saved.streak } : base.streak,
     daily: isObject(saved.daily) ? { ...base.daily, ...saved.daily } : base.daily,

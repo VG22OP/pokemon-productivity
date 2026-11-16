@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import { db } from '../db/client'
 import { profiles } from '../db/schema'
 import { requireUser, type AuthVars } from '../auth'
+import { parseTrainingUntil } from '../presenceRules'
 
 export const USERNAME = /^[a-zA-Z0-9_]{3,16}$/
 
@@ -62,4 +63,13 @@ me.put('/', async (c) => {
     }
     throw error
   }
+})
+
+// PUT { until } — the end time of the focus session running now, or null when none is. See presenceRules.ts.
+me.put('/training', async (c) => {
+  const body = await c.req.json<{ until?: unknown }>().catch(() => null)
+  const parsed = parseTrainingUntil(body?.until ?? null, Date.now())
+  if (!parsed.ok) return c.json({ error: 'bad_request', message: 'That session time isn’t valid.' }, 400)
+  await db.update(profiles).set({ trainingUntil: parsed.until }).where(eq(profiles.userId, c.get('userId')!))
+  return c.json({ ok: true })
 })

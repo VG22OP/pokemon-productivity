@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  sessionReward, advance, megaStatus, canMoveOn, switchPartner, addTaskTo, toggleTaskIn, tasksFull, openTasks, countSession, lineKeyOf,
+  sessionReward, advance, megaStatus, canMoveOn, switchPartner, addTaskTo, toggleTaskIn, tasksFull, openTasks, countSession, lineKeyOf, lineStanding,
 } from '../src/logic/rules.js'
 import { initialGame } from '../src/logic/save.js'
-import { focusXp, streakBonus, clampModeMinutes, clampDailyGoal, getLine, levelFor, XP_PER_LEVEL, MAX_ACTIVE_TASKS } from '../src/data/pokemon.js'
+import { focusXp, streakBonus, clampModeMinutes, clampDailyGoal, getLine, levelFor, stageFor, XP_PER_LEVEL, MAX_ACTIVE_TASKS } from '../src/data/pokemon.js'
 
 test('one EXP per focus minute: 1, 5, 25 and 60 minutes', () => {
   assert.deepEqual([1, 5, 25, 60].map(focusXp), [1, 5, 25, 60])
@@ -220,4 +220,41 @@ test('daily goal reward: half an EXP per focus minute that day', () => {
   for (let i = 0; i < 4; i++) big = countSession(big.daily, D, 4, 60)
   assert.equal(big.questXp, 120, 'four hours → 120 EXP')
   assert.equal(big.daily.reward, 120)
+})
+
+test('training a line set aside: it earns the EXP from then on, at its own level, and the old partner keeps its level', () => {
+  const charizard = getLine('kanto', 1)
+  const newest = getLine('johto', 2)
+  let s = { ...initialGame(), partner: { region: 'johto', index: 2, xp: 40 }, roster: { 'kanto-1': 600 }, dex: { 4: true, 5: true, 6: true, 158: true } }
+  assert.deepEqual(lineStanding(s, charizard), { xp: 600, level: levelFor(600), name: charizard.names[stageFor(levelFor(600), charizard)] })
+  s = { ...s, ...switchPartner(s, 'kanto', 1) }
+  s = { ...s, partner: { ...s.partner, xp: advance(s.partner, 25).xp } }
+  assert.equal(lineStanding(s, charizard).xp, 625)
+  assert.equal(lineStanding(s, newest).xp, 40, 'the old partner got nothing and lost nothing')
+})
+
+test('one new starter per fully evolved line: going back to a finished partner never unlocks another', async () => {
+  const { newStartersLeft } = await import('../src/logic/rules.js')
+  const FINAL = 11 * XP_PER_LEVEL // Lv12: kanto lines' last normal form
+  let s = { ...initialGame() }
+  assert.equal(newStartersLeft(s), 1, 'the first partner is free')
+  s = { ...s, partner: { region: 'kanto', index: 1, xp: 0 } }
+  assert.equal(newStartersLeft(s), 0, 'one line started, none finished')
+  s = { ...s, partner: { ...s.partner, xp: FINAL } }
+  assert.equal(newStartersLeft(s), 1, 'Charizard fully evolved: one new starter earned')
+  s = { ...s, ...switchPartner(s, 'johto', 1) }
+  assert.equal(newStartersLeft(s), 0, 'spent on the new starter')
+  s = { ...s, ...switchPartner(s, 'kanto', 1) } // Train Charizard again: fully evolved, but nothing new is earned
+  assert.equal(newStartersLeft(s), 0, 'back on Charizard: still none')
+  s = { ...s, roster: { ...s.roster, 'johto-1': FINAL } }
+  assert.equal(newStartersLeft(s), 1, 'the second line fully evolved: one more')
+})
+
+test('a line already in the Pokédex counts as started even if its saved EXP is missing', async () => {
+  const { newStartersLeft, startedLines } = await import('../src/logic/rules.js')
+  const FINAL = 11 * XP_PER_LEVEL
+  // Charmander and Bulbasaur finished, Squirtle registered but its EXP lost: no free starter for Squirtle
+  const s = { ...initialGame(), partner: { region: 'kanto', index: 1, xp: FINAL }, roster: { 'kanto-0': FINAL }, mastered: [], dex: { 1: true, 4: true, 7: true, 8: true } }
+  assert.ok(startedLines(s).has('kanto-2'))
+  assert.equal(newStartersLeft(s), 0)
 })

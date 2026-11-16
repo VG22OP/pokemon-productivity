@@ -1,6 +1,6 @@
 // ---- progression ----
 export const XP_PER_LEVEL = 50
-export const MASTER_LEVEL = 16 // fully raised: unlocks the Special groups
+export const MASTER_LEVEL = 16 // fully raised: the partner is "mastered"
 export const MEGA_LEVEL = 32 // a fully evolved Pokémon with a canonical Mega form can Mega Evolve
 
 export const XP_TASK = 10
@@ -73,8 +73,6 @@ export const stageFor = (level, line) => {
 }
 export const isFinalNormal = (level, line) => line.evolve.filter((l) => level >= l).length === line.stages.length - 1
 export const isMegaForm = (line, stage) => !!line.mega && stage >= line.stages.length
-
-const LOCKED = { hint: 'Fully raise a partner to unlock', test: (state) => state.mastered.length > 0 }
 
 export const REGIONS = [
   {
@@ -152,7 +150,6 @@ export const REGIONS = [
   {
     key: 'special',
     name: 'Special',
-    unlock: LOCKED,
     starters: [
       line('special', 0, 'electric', [172, 25, 26], ['Pichu', 'Pikachu', 'Raichu']),
       line('special', 1, 'rock', [95, 208], ['Onix', 'Steelix'], { id: 10072, name: 'Mega Steelix' }),
@@ -162,7 +159,6 @@ export const REGIONS = [
   {
     key: 'wings',
     name: 'Wings',
-    unlock: LOCKED,
     starters: [
       line('wings', 0, 'flying', [16, 17, 18], ['Pidgey', 'Pidgeotto', 'Pidgeot'], { id: 10073, name: 'Mega Pidgeot' }),
       line('wings', 1, 'flying', [396, 397, 398], ['Starly', 'Staravia', 'Staraptor']),
@@ -173,7 +169,6 @@ export const REGIONS = [
   {
     key: 'dragons',
     name: 'Dragons',
-    unlock: LOCKED,
     starters: [
       line('dragons', 0, 'dragon', [147, 148, 149], ['Dratini', 'Dragonair', 'Dragonite']),
       line('dragons', 1, 'dragon', [443, 444, 445], ['Gible', 'Gabite', 'Garchomp'], { id: 10058, name: 'Mega Garchomp' }),
@@ -184,7 +179,6 @@ export const REGIONS = [
   {
     key: 'wild',
     name: 'Wild',
-    unlock: LOCKED,
     starters: [
       line('wild', 0, 'rock', [246, 247, 248], ['Larvitar', 'Pupitar', 'Tyranitar'], { id: 10049, name: 'Mega Tyranitar' }),
       line('wild', 1, 'dark', [551, 552, 553], ['Sandile', 'Krokorok', 'Krookodile']),
@@ -194,7 +188,6 @@ export const REGIONS = [
   {
     key: 'mystic',
     name: 'Mystic',
-    unlock: LOCKED,
     starters: [
       line('mystic', 0, 'psychic', [63, 64, 65], ['Abra', 'Kadabra', 'Alakazam'], { id: 10037, name: 'Mega Alakazam' }),
       line('mystic', 1, 'fighting', [447, 448], ['Riolu', 'Lucario'], { id: 10059, name: 'Mega Lucario' }),
@@ -202,6 +195,9 @@ export const REGIONS = [
   },
 ]
 
+// Every starter is open from the first launch: a trainer may pick any line and raise it as far as they like.
+// A region can still opt into a lock with `unlock: { hint, test(state) }`; none do now, and the chooser
+// (ChooserScreen) already handles it, so a lock can be added back later without touching the screens.
 export const isRegionLocked = (region, state) => !!region.unlock && !region.unlock.test(state)
 
 export const getLine = (region, index) => REGIONS.find((r) => r.key === region)?.starters[index] ?? null

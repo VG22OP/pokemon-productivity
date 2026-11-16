@@ -4,6 +4,7 @@ import { db } from '../db/client'
 import { friendships, profiles } from '../db/schema'
 import { requireUser, type AuthVars } from '../auth'
 import { createInvite, verifyInvite } from '../invite'
+import { isTraining } from '../presenceRules'
 
 // Friends are addressed by trainer name; user ids never leave the server.
 const MAX_FRIENDS = 100
@@ -45,7 +46,9 @@ friends.get('/', async (c) => {
     )
     .where(or(eq(friendships.requesterId, me), eq(friendships.addresseeId, me)))
 
-  const accepted = rows.filter((r) => r.f.status === 'accepted').map((r) => ({ ...card(r.p), since: r.f.respondedAt }))
+  // only friends see each other's training status, never pending requests
+  const now = Date.now()
+  const accepted = rows.filter((r) => r.f.status === 'accepted').map((r) => ({ ...card(r.p), since: r.f.respondedAt, training: isTraining(r.p.trainingUntil, now) }))
   const incoming = rows.filter((r) => r.f.status === 'pending' && r.f.addresseeId === me).map((r) => ({ ...card(r.p), sentAt: r.f.createdAt }))
   const outgoing = rows.filter((r) => r.f.status === 'pending' && r.f.requesterId === me).map((r) => ({ ...card(r.p), sentAt: r.f.createdAt }))
   const byName = (a: { username: string }, b: { username: string }) => a.username.localeCompare(b.username)

@@ -66,3 +66,16 @@ test('sessions from before the history wipe are refused', async () => {
   assert.equal(checkSession(s(HISTORY_STARTS_AT - 1000), at), 'too_old')
   assert.equal(checkSession(s(HISTORY_STARTS_AT + 30 * 60_000), at), null)
 })
+
+test('training status: only a running session end time within one session is accepted, and it lapses by itself', async () => {
+  const { parseTrainingUntil, isTraining, MAX_SESSION_MS } = await import('../server/src/presenceRules.ts')
+  const now = NOW
+  assert.deepEqual(parseTrainingUntil(null, now), { ok: true, until: null })
+  assert.equal(parseTrainingUntil(new Date(now + 25 * 60_000).toISOString(), now).until.getTime(), now + 25 * 60_000)
+  for (const bad of [new Date(now - 1000).toISOString(), new Date(now + MAX_SESSION_MS + 1000).toISOString(), 'soon', 12345, undefined, {}]) {
+    assert.equal(parseTrainingUntil(bad, now).ok, false, String(bad))
+  }
+  assert.equal(isTraining(new Date(now + 1000), now), true)
+  assert.equal(isTraining(new Date(now - 1000), now), false, 'a session that ended is no longer training')
+  assert.equal(isTraining(null, now), false)
+})

@@ -10,7 +10,7 @@ import { PokemonSprite } from './PokemonSprite'
 // "Bring it to your sessions" as a card in the page's own language: the Pokémon on its disc,
 // a title and one line, and a round toggle that springs from + to ✓. When active the card
 // takes the type's tint and offers a quiet way to send it back.
-export function CompanionCard({ id, name, active, onToggle }) {
+export function CompanionCard({ id, name, active, partnerName, onToggle }) {
   const { c, h } = useTheme()
   const v = useRef(new Animated.Value(active ? 1 : 0)).current
   const press = useRef(new Animated.Value(1)).current
@@ -46,10 +46,10 @@ export function CompanionCard({ id, name, active, onToggle }) {
 
         <View style={{ flex: 1, gap: 2 }}>
           <AppText role="bodyStrong" fit>
-            {active ? 'With you in sessions' : 'Session companion'}
+            {active ? 'On screen in sessions' : 'Show in sessions'}
           </AppText>
           <AppText role="caption" tone="ink2" fit>
-            {active ? 'Tap to send it back · EXP goes to your partner' : `Bring ${name} along · EXP goes to your partner`}
+            {active ? `Tap to send it back · EXP still goes to ${partnerName}` : `Just for looks · EXP still goes to ${partnerName}`}
           </AppText>
         </View>
 

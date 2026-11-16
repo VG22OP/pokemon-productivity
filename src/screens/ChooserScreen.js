@@ -3,6 +3,7 @@ import { Animated, ScrollView, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { REGIONS, isRegionLocked, levelFor } from '../data/pokemon'
+import { newStartersLeft, startedLines } from '../logic/rules'
 import { choosePartner, useGameState } from '../store/game'
 import { closeChooser } from '../store/ui'
 import { ThemeProvider, useTheme } from '../theme/ThemeContext'
@@ -107,7 +108,7 @@ function Option({ starter, selected, unavailable, locked, raised, current, count
   )
 }
 
-function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailable, isLocked, levelOf }) {
+function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailable, isLocked, isClosed, levelOf }) {
   const insets = useSafeAreaInsets()
   const [stage, setStage] = useState(0)
   const region = REGIONS.find((r) => r.key === regionKey)
@@ -115,10 +116,10 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
   const locked = isLocked(region)
   const size = Math.max(160, Math.min(stage, 320))
 
-  // A locked partner can still be previewed as a silhouette, it just can't be chosen.
+  // A locked or not-yet-earned partner can still be previewed as a silhouette, it just can't be chosen.
   const pick = (i) => {
     const s = region.starters[i]
-    if (locked) {
+    if (locked || isClosed(s)) {
       feedback.locked()
       setPicked(i)
       return
@@ -176,9 +177,9 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
             key={s.key}
             starter={s}
             selected={picked === i}
-            locked={locked}
+            locked={locked || isClosed(s)}
             unavailable={locked || isUnavailable(s)}
-            current={isUnavailable(s)}
+            current={isUnavailable(s) && !isClosed(s)}
             raised={levelOf(s)}
             count={region.starters.length}
             onPress={() => pick(i)}
@@ -188,8 +189,10 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
 
       <Button
         size="large"
-        icon={locked ? 'lock-closed' : undefined}
-        title={locked ? region.unlock.hint : levelOf(starter) ? `Continue with ${starter.names[0]}` : `Choose ${starter.names[0]}`}
+        icon={locked || isClosed(starter) ? 'lock-closed' : undefined}
+        title={
+          locked ? region.unlock.hint : isClosed(starter) ? 'Fully evolve a new partner to unlock' : levelOf(starter) ? `Continue with ${starter.names[0]}` : `Choose ${starter.names[0]}`
+        }
         disabled={locked || isUnavailable(starter)}
         feedback="select"
         onPress={() => choosePartner(regionKey, picked)}
@@ -202,9 +205,13 @@ function Content({ next, regionKey, setRegionKey, picked, setPicked, isUnavailab
 export function ChooserScreen({ next = false }) {
   const state = useGameState()
   const { partner, roster, mastered } = state
-  // Only the current partner can't be picked. Lines raised before can be: they resume with their saved EXP.
-  const isUnavailable = (s) => next && partner?.region === s.region && partner?.index === s.index
   const levelOf = (s) => (roster[s.key] || mastered.includes(s.key) ? levelFor(roster[s.key] ?? 15 * 50) : 0)
+  const begun = startedLines(state)
+  const started = (s) => begun.has(s.key)
+  // Lines raised before can always come back, at their saved EXP. A new line needs a starter earned by fully
+  // evolving one (logic/rules.js newStartersLeft); the current partner is already here.
+  const closed = (s) => !started(s) && newStartersLeft(state) <= 0
+  const isUnavailable = (s) => (next && partner?.region === s.region && partner?.index === s.index) || closed(s)
   const isLocked = (region) => isRegionLocked(region, state)
   const [regionKey, setRegionKey] = useState('kanto')
   const [picked, setPicked] = useState(() => {
@@ -222,6 +229,7 @@ export function ChooserScreen({ next = false }) {
         setPicked={setPicked}
         isUnavailable={isUnavailable}
         isLocked={isLocked}
+        isClosed={closed}
         levelOf={levelOf}
       />
     </ThemeProvider>

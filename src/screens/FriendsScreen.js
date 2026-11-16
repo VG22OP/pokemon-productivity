@@ -19,6 +19,9 @@ import { MyQr } from '../components/friends/MyQr'
 import { QrScanner } from '../components/friends/QrScanner'
 
 const RULE = /^[a-zA-Z0-9_]{3,16}$/
+const LIVE_MS = 30000 // how often the open list refreshes, so "Training" comes and goes on its own
+// friends training right now first, the rest as the server sorted them (by name)
+const trainingFirst = (list) => [...list.filter((f) => f.training), ...list.filter((f) => !f.training)]
 const WAYS = [
   { key: 'name', label: 'By name' },
   { key: 'qr', label: 'My QR' },
@@ -130,6 +133,8 @@ export function FriendsScreen() {
 
   useEffect(() => {
     load()
+    const id = setInterval(load, LIVE_MS)
+    return () => clearInterval(id)
   }, [load])
 
   const act = (fn, message) => async () => {
@@ -155,6 +160,8 @@ export function FriendsScreen() {
       setScanKey((k) => k + 1) // remount the scanner so it can read again
     }
   }
+
+  const trainingNow = data ? data.friends.filter((f) => f.training).length : 0
 
   const share = () =>
     Share.share({ message: `Train with me on PokeFocus! Add me as a friend: @${profile?.username}` }).catch(() => {})
@@ -207,7 +214,7 @@ export function FriendsScreen() {
             )}
 
             <View style={{ gap: 4 }}>
-              <SectionLabel right={String(data.friends.length)}>Your friends</SectionLabel>
+              <SectionLabel right={trainingNow ? `${trainingNow} training` : String(data.friends.length)}>Your friends</SectionLabel>
               {data.friends.length === 0 ? (
                 <View style={[styles.empty, { borderColor: c.lineStrong }]}>
                   <AppText role="bodyStrong">No friends yet</AppText>
@@ -216,7 +223,7 @@ export function FriendsScreen() {
                   </AppText>
                 </View>
               ) : (
-                data.friends.map((f, i, all) => (
+                trainingFirst(data.friends).map((f, i, all) => (
                   <FriendRow
                     key={f.username}
                     friend={f}

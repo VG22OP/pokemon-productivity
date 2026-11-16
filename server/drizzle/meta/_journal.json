@@ -29,6 +29,13 @@
       "when": 1792784185479,
       "tag": "0003_avatar_species",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794820464187,
+      "tag": "0004_training_until",
+      "breakpoints": true
     }
   ]
 }

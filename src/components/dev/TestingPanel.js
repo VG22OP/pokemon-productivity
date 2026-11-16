@@ -6,6 +6,8 @@ import { AppText } from '../ui/AppText'
 import { Button } from '../ui/Button'
 import { SectionLabel } from '../ui/SectionLabel'
 import { useIsTestMode } from '../../dev/testMode'
+import { devFinishTimerNow } from '../../store/game'
+import { toast } from '../../store/ui'
 import { enterTestMode, exitTestMode, giveXp, raiseToLevel, resetTestProgression, megaReport, TEST_LEVELS } from '../../dev/testActions'
 
 // DEVELOPMENT / TESTING ONLY. Rendered by SettingsScreen under `__DEV__`, so it is not in a release build.
@@ -19,6 +21,11 @@ export function TestingPanel() {
     <View style={{ gap: 10 }}>
       <SectionLabel>Testing (development build only)</SectionLabel>
       <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
+        <Button title="Finish the current timer now" variant="secondary" icon="play-skip-forward" onPress={() => devFinishTimerNow() || toast('Start a timer first.')} />
+        <AppText role="caption" tone="ink3">
+          Ends the running or paused session through the normal finish, with its full rewards. With test mode off, that progress is real and syncs to your account.
+        </AppText>
+        <View style={[styles.rule, { backgroundColor: c.line }]} />
         <AppText tone="ink2">
           {testing
             ? 'Test mode is on: tasks are unlimited and pay 100 EXP, and nothing is sent to your cloud save. Your real progress is backed up on this phone.'
@@ -61,4 +68,5 @@ const styles = StyleSheet.create({
   box: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   cell: { flexGrow: 1, flexBasis: '45%' },
+  rule: { height: StyleSheet.hairlineWidth },
 })

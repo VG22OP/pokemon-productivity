@@ -147,7 +147,7 @@ export function FocusScreen() {
             </AppText>
             {/* the EXP bar belongs to the partner: with a companion out, say whose level this is */}
             <AppText role="hudLarge" tone="ink2" fit style={{ flexShrink: 1 }}>
-              {buddy ? `${name} Lv${level}` : `Lv${level}`}
+              {buddy ? `EXP to ${name} · Lv${level}` : `Lv${level}`}
             </AppText>
           </View>
           <ExpBar value={xpIntoLevel / XP_PER_LEVEL} />

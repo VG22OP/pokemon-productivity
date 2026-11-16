@@ -26,7 +26,10 @@ async function loadProfile(user) {
   const { profile } = await api.me()
   if (profile) await syncOnSignIn(user.id)
   set({ user, profile, status: profile ? 'ready' : 'needsUsername' })
-  if (profile) syncAll()
+  if (profile) {
+    lastTraining = undefined // a new sign-in: tell the server afresh
+    syncAll()
+  }
 }
 
 // On launch: ask Neon Auth who is signed in (session in the cookie jar). With no network,
@@ -56,6 +59,14 @@ export async function signUp(email, password) {
   await loadProfile(user)
 }
 
+export const requestPasswordReset = (email) => auth.requestPasswordReset(email)
+
+// Set the new password with the emailed code, then sign straight in with it.
+export async function resetPassword(email, code, password) {
+  await auth.resetPassword(email, code, password)
+  await signIn(email, password)
+}
+
 export async function claimUsername(username) {
   const { profile } = await api.updateMe({ username, ...partnerPayload() })
   await syncOnSignIn(get().user.id)
@@ -67,6 +78,7 @@ export async function claimUsername(username) {
 export async function signOut() {
   await flushOutbox()
   await syncOnSignOut()
+  await pushTraining() // clearing this device's game stopped any session: friends stop seeing it before the session ends
   await auth.signOut()
   clearStudy()
   set({ status: 'signedOut', user: null, profile: null, incoming: 0 })
@@ -114,6 +126,27 @@ async function pushPartner() {
   }
 }
 
+// What friends see: "Training" while a focus session runs on this phone. Sent as the session's end time, so it
+// lapses by itself if the phone goes quiet; pausing, resetting, finishing or a break clears it. Sends are queued
+// so a quick pause-and-resume can't land out of order.
+let lastTraining // the end time last sent (null: not training; undefined: nothing sent yet)
+let trainingQueue = Promise.resolve()
+function pushTraining() {
+  trainingQueue = trainingQueue.then(async () => {
+    if (get().status !== 'ready') return
+    const { timer } = useGame.getState()
+    const until = timer.running && timer.mode === 'focus' && timer.endsAt > Date.now() ? timer.endsAt : null
+    if (until === lastTraining) return
+    try {
+      await api.setTraining(until === null ? null : new Date(until).toISOString())
+      lastTraining = until
+    } catch {
+      // retried on the next timer change or foreground
+    }
+  })
+  return trainingQueue
+}
+
 // Pending friend requests drive the dot on the Ranks tab. Returns the full friends payload.
 export async function refreshFriends() {
   if (get().status !== 'ready') return null
@@ -130,6 +163,7 @@ function syncAll() {
   flushOutbox()
   refreshStudy(get().user?.id)
   pushPartner()
+  pushTraining()
   refreshFriends()
 }
 
@@ -137,6 +171,7 @@ function syncAll() {
 useGame.subscribe((s, prev) => {
   if (s.outbox.length > prev.outbox.length) flushOutbox()
   if (s.partner !== prev.partner || s.settings.avatar !== prev.settings.avatar) pushPartner()
+  if (s.timer !== prev.timer) pushTraining()
 })
 AppState.addEventListener('change', (next) => next === 'active' && syncAll())
 

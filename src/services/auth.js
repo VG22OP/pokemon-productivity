@@ -11,6 +11,9 @@ const MESSAGES = {
   INVALID_EMAIL: 'Enter a valid email address.',
   PASSWORD_TOO_SHORT: 'Use at least 8 characters for your password.',
   PASSWORD_TOO_LONG: 'That password is too long.',
+  INVALID_OTP: 'That code isn’t right. Check the email and try again.',
+  OTP_EXPIRED: 'That code has expired. Send a new one.',
+  TOO_MANY_ATTEMPTS: 'Too many tries. Send a new code.',
 }
 
 export class AuthError extends Error {
@@ -57,6 +60,17 @@ export async function signIn(email, password) {
 export async function signOut() {
   cached = null
   await call('POST', '/sign-out', {}).catch(() => {})
+}
+
+// Forgotten password, in two steps by email code (Neon Auth's Email OTP). The server answers the same
+// whether or not the email has an account, so this can't be used to find out who plays.
+export async function requestPasswordReset(email) {
+  await call('POST', '/forget-password/email-otp', { email: email.trim() })
+}
+
+export async function resetPassword(email, otp, password) {
+  cached = null
+  await call('POST', '/email-otp/reset-password', { email: email.trim(), otp: otp.trim(), password })
 }
 
 // The signed-in user, or null.

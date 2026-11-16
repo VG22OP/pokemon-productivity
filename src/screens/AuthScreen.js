@@ -13,6 +13,7 @@ import { Logo } from '../components/ui/Logo'
 import { TextField } from '../components/ui/TextField'
 import { Sparkles } from '../components/ui/Sparkles'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
+import { ResetPasswordForm } from '../components/auth/ResetPasswordForm'
 
 const NIGHT = '#13161C'
 const HILL = '#1D2128'
@@ -105,6 +106,7 @@ export function AuthScreen() {
   const { height } = useWindowDimensions()
   const { c } = useTheme()
   const [creating, setCreating] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
@@ -124,6 +126,12 @@ export function AuthScreen() {
   const switchMode = () => {
     feedback.tap()
     setCreating((v) => !v)
+    setErrors({})
+  }
+
+  const toggleReset = (on) => () => {
+    feedback.tap()
+    setResetting(on)
     setErrors({})
   }
 
@@ -163,53 +171,66 @@ export function AuthScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={{ gap: 4 }}>
-            <AppText role="title" fit>
-              {creating ? 'Create your account' : 'Welcome back'}
-            </AppText>
-            <AppText tone="ink2">{creating ? 'Save your partner and join the weekly ranks.' : 'Sign in to keep training with your partner.'}</AppText>
-          </View>
+          {resetting ? (
+            <ResetPasswordForm initialEmail={email} onBack={toggleReset(false)} />
+          ) : (
+            <>
+              <View style={{ gap: 4 }}>
+                <AppText role="title" fit>
+                  {creating ? 'Create your account' : 'Welcome back'}
+                </AppText>
+                <AppText tone="ink2">{creating ? 'Save your partner and join the weekly ranks.' : 'Sign in to keep training with your partner.'}</AppText>
+              </View>
 
-          <TextField
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            error={errors.email}
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
-            returnKeyType="next"
-            onSubmitEditing={() => passwordRef.current?.focus()}
-          />
-          <TextField
-            ref={passwordRef}
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            error={errors.password}
-            hint={creating ? 'At least 8 characters.' : undefined}
-            secure
-            autoCapitalize="none"
-            autoComplete={creating ? 'new-password' : 'current-password'}
-            textContentType={creating ? 'newPassword' : 'password'}
-            returnKeyType="go"
-            onSubmitEditing={submit}
-          />
+              <TextField
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                error={errors.email}
+                placeholder="you@example.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+              />
+              <TextField
+                ref={passwordRef}
+                label="Password"
+                value={password}
+                onChangeText={setPassword}
+                error={errors.password}
+                hint={creating ? 'At least 8 characters.' : undefined}
+                secure
+                autoCapitalize="none"
+                autoComplete={creating ? 'new-password' : 'current-password'}
+                textContentType={creating ? 'newPassword' : 'password'}
+                returnKeyType="go"
+                onSubmitEditing={submit}
+              />
+              {!creating && (
+                <Pressable onPress={toggleReset(true)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: -8, paddingVertical: 4 }}>
+                  <AppText role="label" style={{ color: c.ink, textDecorationLine: 'underline' }}>
+                    Forgot password?
+                  </AppText>
+                </Pressable>
+              )}
 
-          <View style={{ flex: 1, minHeight: 4 }} />
+              <View style={{ flex: 1, minHeight: 4 }} />
 
-          <Button size="large" title={creating ? 'Create account' : 'Sign in'} loading={busy} onPress={submit} feedback={null} />
+              <Button size="large" title={creating ? 'Create account' : 'Sign in'} loading={busy} onPress={submit} feedback={null} />
 
-          <Pressable onPress={switchMode} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 6 }}>
-            <AppText role="label" tone="ink2">
-              {creating ? 'Already have an account? ' : 'New to PokeFocus? '}
-              <AppText role="label" style={{ color: c.ink, textDecorationLine: 'underline' }}>
-                {creating ? 'Sign in' : 'Create an account'}
-              </AppText>
-            </AppText>
-          </Pressable>
+              <Pressable onPress={switchMode} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 6 }}>
+                <AppText role="label" tone="ink2">
+                  {creating ? 'Already have an account? ' : 'New to PokeFocus? '}
+                  <AppText role="label" style={{ color: c.ink, textDecorationLine: 'underline' }}>
+                    {creating ? 'Sign in' : 'Create an account'}
+                  </AppText>
+                </AppText>
+              </Pressable>
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
