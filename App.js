@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
+import { useKeepAwake } from 'expo-keep-awake'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useFonts } from 'expo-font'
@@ -103,6 +104,9 @@ function Shell() {
 }
 
 export default function App() {
+  // The screen never sleeps while the app is open: PokeFocus runs focus timers
+  // and alarms the user watches from across the room.
+  useKeepAwake()
   const [hydrated, setHydrated] = useState(false)
   const [fontsLoaded] = useFonts({
     BricolageGrotesque_700Bold,

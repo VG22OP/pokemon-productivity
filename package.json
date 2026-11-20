@@ -21,6 +21,7 @@
     "expo-font": "~57.0.4",
     "expo-haptics": "~57.0.3",
     "expo-image": "~57.0.5",
+    "expo-keep-awake": "~57.0.2",
     "expo-notifications": "~57.0.24",
     "expo-status-bar": "~57.0.1",
     "hono": "^4.13.13",
