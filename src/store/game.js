@@ -16,6 +16,7 @@ import { intent } from './intent'
 import { taskXp, taskLimit } from '../dev/testMode'
 import { feedback } from '../services/feedback'
 import { ringAlarm } from '../services/alarm'
+import { completionIsStale } from '../logic/alerts'
 import { playDailyGoalMusic } from '../services/celebration'
 import { setSoundEnabled } from '../services/audio'
 
@@ -316,13 +317,18 @@ function finishTimer() {
   const { timer } = get()
   const { mode, endsAt } = timer
   const minutes = Math.round(timerTotal(timer) / 60000)
+  // A session that ended while the app was away (screen dark, app closed) is completed as old news
+  // (logic/alerts.js): the background alert already did the ringing, so no alarm, no fanfare and no
+  // auto-started break now — any of those would be an alarm nobody asked for. The session, its EXP
+  // and the streak still count, exactly as if the app had been open the whole time.
+  const stale = completionIsStale(endsAt, get().settings)
   // First thing: stop the clock. A second call (another tick, or the app reopening) then finds nothing to finish.
   set({ timer: idle(mode) })
-  if (get().settings.alarm) ringAlarm(mode, get().settings)
+  if (!stale && get().settings.alarm) ringAlarm(mode, get().settings)
   if (mode !== 'focus') {
     if (mode === 'long') set({ timer: { ...get().timer, cycle: 0 } }) // a long break ends the cycle
     flushWrite()
-    feedback.quest()
+    if (!stale) feedback.quest()
     toast('Break over. Back to it')
     return
   }
@@ -341,17 +347,19 @@ function finishTimer() {
   const cycle = (get().timer.cycle ?? 0) + 1
   set({ timer: { ...get().timer, cycle } })
   const { autoBreak, longBreakEvery } = get().settings
-  if (autoBreak) setTimeout(() => startAutoBreak(cycle >= longBreakEvery ? 'long' : 'short'), AUTO_BREAK_AT)
+  if (autoBreak && !stale) setTimeout(() => startAutoBreak(cycle >= longBreakEvery ? 'long' : 'short'), AUTO_BREAK_AT)
 
   triggerReact()
-  feedback.victory()
+  if (!stale) feedback.victory()
   setTimeout(triggerAttack, ATTACK_AT)
   const text = reward.bonus ? `+${reward.base} EXP · streak +${reward.bonus}` : `+${reward.base} EXP`
   awardXp(reward.total, { text, revealDelay: REVEAL_AT, evolveDelay: 900, soundDelay: 300 })
 
   if (daily.completesQuest) {
-    setTimeout(feedback.quest, REVEAL_AT + 1400)
-    setTimeout(playDailyGoalMusic, REVEAL_AT + 2600) // after the quest jingle; silent until a track is added (data/music.js)
+    if (!stale) {
+      setTimeout(feedback.quest, REVEAL_AT + 1400)
+      setTimeout(playDailyGoalMusic, REVEAL_AT + 2600) // after the quest jingle; silent until a track is added (data/music.js)
+    }
     awardXp(daily.questXp, { text: `Daily goal +${daily.questXp} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
   }
 }

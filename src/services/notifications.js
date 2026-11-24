@@ -13,11 +13,15 @@ import { toneFile } from '../logic/alarmSettings'
 //   anything else  -> no alert (paused, reset, switched mode, finished, alerts turned off)
 // Each alert is named after its end time and the work is queued one step at a time, so repeated start /
 // pause / resume taps cannot leave two alerts behind, and a paused timer cannot fire at its old end.
-// A session that ends on time is never cancelled at the last moment (see cancelPending).
+// A session that ends in the background is never cancelled at the last moment (see cancelPending);
+// one that ends while the app is in use is — there the in-app alarm is the ringer.
 //
 // Limits (be honest with yourself about these):
-//  - The OS decides the exact delivery moment. Android may delay a notification a little in battery
-//    saver / Doze, and without the exact-alarm permission it can be a few minutes late.
+//  - The OS decides the exact delivery moment. The exact-alarm permissions (app.json:
+//    USE_EXACT_ALARM, SCHEDULE_EXACT_ALARM) let the library register the trigger as an exact alarm,
+//    which Android fires on time even in Doze with the screen off. Without them it falls back to an
+//    inexact alarm that Doze can hold back for minutes — the "screen was dark and nothing rang"
+//    bug. Some phones' battery savers can still delay any alarm.
 //  - If the trainer refuses the permission, no alert is shown; the timer itself is unaffected.
 //  - Expo Go on Android supports local notifications like this one, but not remote push.
 
@@ -51,8 +55,13 @@ const idFor = (endsAt) => `${PREFIX}${endsAt}`
 
 let queue = Promise.resolve()
 let scheduledFor = 0 // the end time of the alert currently scheduled, 0 for none
+let scheduledCfg = null // the settings it was scheduled with ({ alarm, vibrate, ringSec, tone }); null after a restart
 let permission = 'unknown' // 'granted' | 'denied' | 'unknown'
 let warned = false
+
+// The alert currently pending, as logic/alerts.js sees it: its end time and, when known, the
+// settings it was set with. After a restart only the end time is known, so alertPlan replaces it.
+const scheduledAlert = () => (scheduledFor ? { endsAt: scheduledFor, ...(scheduledCfg ?? {}) } : null)
 
 const run = (job) => {
   queue = queue.then(job).catch((error) => {
@@ -71,18 +80,21 @@ async function ensurePermission(ask) {
   return status === 'granted'
 }
 
-// Cancel the pending alert only while it is still in the future. The timer's own clock keeps ticking
-// in the background, so it often "finishes" the session at the same instant the alert is due: cancelling
-// then is what used to swallow every alert. An alert that is due is left alone and rings.
+// Cancel the pending alert. While the app is in use the timer on screen owns the end and the
+// in-app alarm (services/alarm.js) is the ringer, so an alert that is about to fire is cancelled
+// too: a pause in the last moments of a session used to leave it behind, and it then rang at a
+// timer that had time left, or at one that was only paused. In the background the alert is the
+// only ringer and the timer may be a moment from finishing itself, so a due alert is left to ring.
 async function cancelPending() {
   const at = scheduledFor
   scheduledFor = 0
-  if (at && at > Date.now() + 1500) await Notifications.cancelScheduledNotificationAsync(idFor(at))
+  scheduledCfg = null
+  if (at && (AppState.currentState === 'active' || at > Date.now() + 1500)) await Notifications.cancelScheduledNotificationAsync(idFor(at))
 }
 
 // Make the schedule match the timer. `fresh`: the trainer just pressed start, so asking for permission is fine.
 async function reconcile(state, fresh) {
-  const plan = alertPlan(state, scheduledFor)
+  const plan = alertPlan(state, scheduledAlert())
   if (plan.action === 'keep') return
   if (plan.action === 'cancel') return cancelPending()
   if (!(await ensurePermission(fresh))) return
@@ -99,6 +111,7 @@ async function reconcile(state, fresh) {
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(plan.endsAt), channelId },
   })
   scheduledFor = plan.endsAt
+  scheduledCfg = { alarm: plan.alarm, vibrate: plan.vibrate, ringSec: plan.ringSec, tone: plan.tone }
 }
 
 // After a restart this file has forgotten what it scheduled: drop any of our future alerts that no
@@ -109,6 +122,8 @@ async function clearStale(timer) {
     if (!n.identifier?.startsWith(PREFIX)) continue
     const at = Number(n.identifier.slice(PREFIX.length))
     const keep = timer.running && at === timer.endsAt
+    // kept by end time only: the settings it was set with are forgotten across a restart (cfg null),
+    // so the next reconcile replaces it with one that certainly rings as the settings say now.
     if (keep) scheduledFor = at
     else if (at > Date.now() + 1500) await Notifications.cancelScheduledNotificationAsync(n.identifier)
   }

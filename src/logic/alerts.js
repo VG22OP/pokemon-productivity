@@ -10,13 +10,32 @@ export const alertMessage = (timer) => {
     : { title: 'Break over', body: 'Time to get back to it.' }
 }
 
-// scheduledFor: the end time of the alert already set (0 for none).
+// How the alert rings, from the alarm settings: on the alarm channel with the alarm sound when the
+// alarm is on, or as a plain notification when it is not.
+const alertCfg = ({ alarm, alarmVibrate, alarmRingSec, alarmTone }) => ({
+  alarm: alarm !== false,
+  vibrate: alarmVibrate !== false,
+  ringSec: backgroundRing(alarmRingSec),
+  tone: alarmTone ?? 'classic',
+})
+const sameCfg = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k])
+
+// scheduled: the alert already set with the OS, null for none — its end time and, when known, the
+// settings it was set with (services/notifications.js forgets the settings half across a restart).
 //   cancel   — nothing should be pending: the timer is paused, reset, finished, or both alerts and the alarm are off
-//   keep     — an alert for exactly this end time is already set
+//   keep     — an alert for exactly this end time, ringing exactly as the settings say now, is already set
 //   schedule — set (or replace with) an alert for timer.endsAt
-export function alertPlan({ timer, settings }, scheduledFor, now = Date.now()) {
-  if (!timer.running || (!settings.notify && settings.alarm === false) || timer.endsAt <= now + 1000) return { action: 'cancel', clearDelivered: !timer.running }
-  if (scheduledFor === timer.endsAt) return { action: 'keep' }
-  // with the alarm on, the alert rings on the alarm channel with the alarm sound; otherwise a plain notification
-  return { action: 'schedule', endsAt: timer.endsAt, alarm: settings.alarm !== false, vibrate: settings.alarmVibrate !== false, ringSec: backgroundRing(settings.alarmRingSec), tone: settings.alarmTone ?? 'classic', ...alertMessage(timer) }
+export function alertPlan({ timer, settings }, scheduled, now = Date.now()) {
+  if (!timer.running || (!settings.notify && settings.alarm === false) || timer.endsAt <= now + 1000) return { action: 'cancel' }
+  const cfg = alertCfg(settings)
+  if (scheduled?.endsAt === timer.endsAt && sameCfg(scheduled, cfg)) return { action: 'keep' }
+  return { action: 'schedule', endsAt: timer.endsAt, ...cfg, ...alertMessage(timer) }
 }
+
+// A session that ended while the app was not on screen is old news by the time the app opens again:
+// the background alert was the alarm, and it rang for its whole length. Finishing it is bookkeeping
+// — the session, EXP and streak still count — but no ring, no fanfare and no auto-started break,
+// which at that point would be an alarm nobody asked for. The end stays fresh for exactly as long
+// as the background alarm is still ringing (the chosen ring, at most a minute): reopening inside
+// that window hands over to the in-app alarm, as if the trainer had been watching all along.
+export const completionIsStale = (endsAt, settings, now = Date.now()) => now - endsAt > backgroundRing(settings?.alarmRingSec) * 1000
