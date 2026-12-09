@@ -85,13 +85,21 @@ export async function signOut() {
 }
 
 // ---- sync ----
+// What other trainers see of you. avatarSpecies and frame: null means the default (your partner, the classic frame).
+// Servers from before frames existed ignore `frame`, and their rows have none: the app shows the classic frame.
 function partnerPayload() {
-  const { partner } = useGame.getState()
+  const { partner, settings } = useGame.getState()
   if (!partner) return {}
   const line = getLine(partner.region, partner.index)
   const level = levelFor(partner.xp)
   const stage = stageFor(level, line)
-  return { partnerSpecies: line.ids[stage], partnerName: line.names[stage], partnerLevel: level, avatarSpecies: useGame.getState().settings.avatar ?? null }
+  return {
+    partnerSpecies: line.ids[stage],
+    partnerName: line.names[stage],
+    partnerLevel: level,
+    avatarSpecies: settings.avatar ?? null,
+    frame: settings.frame ?? null,
+  }
 }
 
 let flushing = false
@@ -167,10 +175,10 @@ function syncAll() {
   refreshFriends()
 }
 
-// New sessions and partner changes sync as they happen; everything retries on foreground.
+// New sessions and profile changes (partner, picture, frame) sync as they happen; everything retries on foreground.
 useGame.subscribe((s, prev) => {
   if (s.outbox.length > prev.outbox.length) flushOutbox()
-  if (s.partner !== prev.partner || s.settings.avatar !== prev.settings.avatar) pushPartner()
+  if (s.partner !== prev.partner || s.settings.avatar !== prev.settings.avatar || s.settings.frame !== prev.settings.frame) pushPartner()
   if (s.timer !== prev.timer) pushTraining()
 })
 AppState.addEventListener('change', (next) => next === 'active' && syncAll())

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { AppText } from '../ui/AppText'
 import { PressableScale } from '../ui/PressableScale'
-import { Avatar, avatarOf } from '../ui/Avatar'
+import { Avatar, avatarOf, frameOf } from '../ui/Avatar'
 import { TrainingBadge } from './TrainingBadge'
 
 // A trainer row with their partner, and "Training" while a friend has a focus session running.
@@ -16,7 +16,7 @@ export function FriendRow({ friend, actions = [], last }) {
   return (
     <View style={[styles.row, { borderBottomColor: c.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
       <View style={[styles.avatar, { backgroundColor: h.disc }]}>
-        <Avatar id={avatarOf(friend)} size={40} />
+        <Avatar id={avatarOf(friend)} size={40} frame={frameOf(friend)} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

@@ -16,7 +16,7 @@ import { ShieldEmblem } from '../ui/ShieldEmblem'
 // The trainer card: who you are first (picture and name), then where you stand this week: the shield
 // of your league, the minutes behind it and how far the next one is. The picture is the trainer's own
 // choice (Settings of the profile), never tied to the partner or companion.
-export function ProfileCard({ username, since, avatarId, partnerLine, minutes, bestWeek = 0, owned = 0 }) {
+export function ProfileCard({ username, since, avatarId, frame = null, partnerLine, minutes, bestWeek = 0, owned = 0 }) {
   const { c } = useTheme()
   const league = leagueFor(minutes)
   const next = nextLeague(minutes)
@@ -26,7 +26,7 @@ export function ProfileCard({ username, since, avatarId, partnerLine, minutes, b
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <PressableScale onPress={openAvatarPicker} label="Change profile picture" scaleTo={0.96}>
           <View>
-            <Avatar id={avatarId} size={96} ring={league.color} />
+            <Avatar id={avatarId} size={96} frame={frame} animated />
             <View style={[styles.edit, { backgroundColor: c.inverse, borderColor: c.surface }]}>
               <Ionicons name="pencil" size={13} color={c.onInverse} />
             </View>

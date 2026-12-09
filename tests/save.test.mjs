@@ -257,3 +257,27 @@ test('a Pokédex line with lost EXP comes back at its furthest registered form, 
   // and loading a save applies it
   assert.equal(normalizeGame({ ...v4(), ...lost }).roster['kanto-2'], fixed['kanto-2'])
 })
+
+test('achievements, the equipped frame and a parked focus session: additive, cleaned, idempotent', () => {
+  const fresh = normalizeGame({})
+  assert.equal(fresh.achievements, null, 'never counted yet: the first count after an update is silent')
+  assert.equal(fresh.settings.frame, null)
+  assert.equal(fresh.timer.parked, null)
+  assert.ok(SYNC_KEYS.includes('achievements'), 'achievements travel with the cloud save')
+
+  const saved = normalizeGame({
+    settings: { frame: 'gold-marathon' },
+    achievements: { marathon: 4, bogus: 2 },
+    timer: { mode: 'short', running: false, left: 60000, total: 300000, parked: { left: 754000, total: 1500000, startedAt: 42 } },
+  })
+  assert.equal(saved.settings.frame, 'gold-marathon')
+  assert.equal(saved.achievements.marathon, 4)
+  assert.equal('bogus' in saved.achievements, false)
+  assert.deepEqual(saved.timer.parked, { left: 754000, total: 1500000, startedAt: 42 })
+  assert.deepEqual(normalizeGame(saved), saved, 'normalising twice changes nothing')
+
+  assert.equal(normalizeGame({ settings: { frame: 'made-up' } }).settings.frame, null, 'unknown frames fall back to Classic')
+  assert.equal(normalizeGame({ settings: { frame: 'classic' } }).settings.frame, null)
+  assert.equal(normalizeGame({ timer: { mode: 'short', parked: { left: -1, total: 10 } } }).timer.parked, null, 'a broken parked session is dropped')
+  assert.equal(adoptFromCloud({ achievements: { collector: 1 } }).achievements.collector, 1)
+})

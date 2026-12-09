@@ -36,6 +36,13 @@
       "when": 1794820464187,
       "tag": "0004_training_until",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796286864461,
+      "tag": "0005_avatar_frame",
+      "breakpoints": true
     }
   ]
 }

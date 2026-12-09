@@ -1,4 +1,4 @@
-import Svg, { Circle, Path, Polygon } from 'react-native-svg'
+import Svg, { Circle, G, Path, Polygon } from 'react-native-svg'
 import { View } from 'react-native'
 import { useTheme } from '../../theme/ThemeContext'
 
@@ -72,21 +72,31 @@ function emblem(key, light, mid) {
   }
 }
 
-export function ShieldEmblem({ league, width = 96, locked = false }) {
+// The shield's drawing in its 100×120 box, without its own <Svg>: ShieldEmblem frames it, and the league-up
+// moment draws it again inside clip paths to break it into shards (components/pokemon/LeagueUpOverlay.js).
+export function ShieldArt({ league, locked = false, clipPath }) {
   const { c } = useTheme()
   const base = locked ? c.sunken : league.color
   const dark = locked ? mix(c.sunken, '#000000', 0.25) : mix(base, '#000000', 0.38)
   const mid = locked ? c.sunken : mix(base, '#000000', 0.12)
   const light = locked ? c.ink3 : mix(base, '#FFFFFF', 0.72)
   return (
+    <G clipPath={clipPath}>
+      <Path d={SHIELD} fill={dark} />
+      <Path d={INNER} fill={mid} />
+      {/* a lit half gives the flat shape some body without a gradient */}
+      {!locked && <Path d="M50 13L17 24V57C17 80 33 96 50 105Z" fill="#FFFFFF" opacity={0.1} />}
+      <Path d={INNER} fill="none" stroke={locked ? c.lineStrong : mix(base, '#FFFFFF', 0.35)} strokeWidth={1.6} opacity={locked ? 1 : 0.7} />
+      {emblem(league.key, light, mid)}
+    </G>
+  )
+}
+
+export function ShieldEmblem({ league, width = 96, locked = false }) {
+  return (
     <View style={{ width, height: width * 1.2 }} accessibilityLabel={`${league.name} shield${locked ? ', not earned yet' : ''}`}>
       <Svg width={width} height={width * 1.2} viewBox="0 0 100 120">
-        <Path d={SHIELD} fill={dark} />
-        <Path d={INNER} fill={mid} />
-        {/* a lit half gives the flat shape some body without a gradient */}
-        {!locked && <Path d="M50 13L17 24V57C17 80 33 96 50 105Z" fill="#FFFFFF" opacity={0.1} />}
-        <Path d={INNER} fill="none" stroke={locked ? c.lineStrong : mix(base, '#FFFFFF', 0.35)} strokeWidth={1.6} opacity={locked ? 1 : 0.7} />
-        {emblem(league.key, light, mid)}
+        <ShieldArt league={league} locked={locked} />
       </Svg>
     </View>
   )

@@ -60,6 +60,14 @@ const LIST = [
   move('Bite', 'dark', { kind: 'lunge', mark: 'bite' }),
   move('Feint Attack', 'dark', { kind: 'lunge', mark: 'slash' }),
   move('Dark Pulse', 'dark', { kind: 'pulse', big: true }),
+
+  move('Fairy Wind', 'fairy', { kind: 'pulse' }),
+  move('Draining Kiss', 'fairy', { kind: 'lunge', mark: 'star' }),
+  move('Moonblast', 'fairy', { kind: 'ball', big: true }),
+
+  move('Metal Claw', 'steel', { kind: 'lunge', mark: 'claw' }),
+  move('Flash Cannon', 'steel', { kind: 'beam', thick: 22 }),
+  move('Meteor Mash', 'steel', { kind: 'ball', big: true }),
 ]
 
 export const MOVES = Object.fromEntries(LIST.map((m) => [m.id, m]))

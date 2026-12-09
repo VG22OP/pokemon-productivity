@@ -60,6 +60,15 @@ export const feedback = {
     safe(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success))
     playSfx('badge')
   },
+  // Weekly league promotion: the old shield shatters with a heavy hit, then the new one rises.
+  leagueBreak: () => {
+    safe(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy))
+    playSfx('league-break')
+  },
+  leagueUp: () => {
+    safe(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success))
+    playSfx('league-up')
+  },
   locked: () => {
     safe(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning))
     playSfx('locked')

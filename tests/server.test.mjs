@@ -79,3 +79,14 @@ test('training status: only a running session end time within one session is acc
   assert.equal(isTraining(new Date(now - 1000), now), false, 'a session that ended is no longer training')
   assert.equal(isTraining(null, now), false)
 })
+
+test('avatar frame: a short lowercase id, or null for the classic frame; anything else leaves it as it is', async () => {
+  const { parseFrame } = await import('../server/src/profileRules.ts')
+  assert.equal(parseFrame(undefined), undefined, 'absent: leave as is')
+  assert.equal(parseFrame(null), null, 'null: back to the classic frame')
+  for (const id of ['gold-marathon', 'classic', 'streak-30', '100-days', 'a', 'x'.repeat(32)]) assert.equal(parseFrame(id), id, id)
+  const tooLong = 'x'.repeat(33)
+  const badChars = ['', 'Gold-Marathon', 'gold marathon', 'gold_marathon', 'gold.marathon', 'gold-marathon\n', 'émeraude', '<b>gold</b>', "'; drop table--"]
+  const notStrings = [5, 0, 123, true, {}, ['gold']] // RegExp.test would read most of these as strings that match
+  for (const bad of [tooLong, ...badChars, ...notStrings]) assert.equal(parseFrame(bad), undefined, JSON.stringify(bad))
+})

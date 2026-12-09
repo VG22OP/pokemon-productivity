@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, FlatList, RefreshControl, StyleSheet, View } from 'react-native'
+import { Animated, FlatList, RefreshControl, Share, StyleSheet, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGame } from '../store/game'
 import { useAccount, flushOutbox, refreshFriends } from '../store/account'
-import { openFriends } from '../store/ui'
+import { openFriends, openTrainer, toast } from '../store/ui'
+import { shareText } from '../logic/share'
 import { api } from '../services/api'
 import { formatMinutes } from '../data/analytics'
 import { LeagueBadge } from '../components/ui/LeagueBadge'
-import { Avatar, avatarOf } from '../components/ui/Avatar'
-import { leagueFor } from '../data/leagues'
+import { Avatar, avatarOf, frameOf } from '../components/ui/Avatar'
 import { useTheme } from '../theme/ThemeContext'
 import { motion, radius } from '../theme/tokens'
 import { useReducedMotion } from '../hooks/useReducedMotion'
@@ -30,6 +30,7 @@ const SCOPES = [
 ]
 const PAGE = 20
 const selectMyAvatar = (s) => s.settings.avatar
+const selectMyFrame = (s) => s.settings.frame
 const EMPTY = { rows: [], me: null, trainers: 0, weekEnd: null, nextOffset: 0, loaded: false, loadingMore: false, error: null }
 
 function resetsIn(weekEnd) {
@@ -41,18 +42,17 @@ function resetsIn(weekEnd) {
   return h ? `resets in ${h}h` : `resets in ${Math.max(1, Math.floor(ms / 60000))}m`
 }
 
+// One trainer on the board. Tapping the row opens their trainer sheet (components/ranks/TrainerSheet.js).
 function Row({ entry, highlight }) {
   const { c, h } = useTheme()
   return (
-    <View
-      style={[styles.row, { borderBottomColor: c.line }, (highlight ?? entry.isMe) && { backgroundColor: h.soft, borderRadius: radius.tile, borderBottomWidth: 0 }]}
-      accessibilityLabel={`Rank ${entry.rank}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}`}
-    >
+    <PressableScale onPress={() => openTrainer(entry)} label={`Rank ${entry.rank}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}. Show trainer`} scaleTo={0.98}>
+    <View style={[styles.row, { borderBottomColor: c.line }, (highlight ?? entry.isMe) && { backgroundColor: h.soft, borderRadius: radius.tile, borderBottomWidth: 0 }]}>
       <AppText role="hudLarge" tone="ink3" style={{ width: 36 }} fit>
         {entry.rank}
       </AppText>
       <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-        <Avatar id={avatarOf(entry)} size={40} ring={leagueFor(entry.minutes).color} />
+        <Avatar id={avatarOf(entry)} size={40} frame={frameOf(entry)} />
       </View>
       <View style={{ flex: 1 }}>
         <AppText role="bodyStrong" fit>
@@ -73,6 +73,7 @@ function Row({ entry, highlight }) {
         <LeagueBadge minutes={entry.minutes} size="sm" />
       </View>
     </View>
+    </PressableScale>
   )
 }
 
@@ -212,7 +213,15 @@ export function RanksScreen() {
   // Your own picture comes from this phone, so it matches your profile at once and offline; the server
   // copy (which other people see) catches up after the next sync.
   const myAvatar = useGame(selectMyAvatar)
-  const rows = myAvatar ? board.rows.map((r) => (r.isMe ? { ...r, avatarSpecies: myAvatar } : r)) : board.rows
+  const myFrame = useGame(selectMyFrame)
+  const rows = board.rows.map((r) => (r.isMe ? { ...r, avatarSpecies: myAvatar ?? r.avatarSpecies, frame: myFrame } : r))
+  const share = async () => {
+    try {
+      await Share.share({ message: shareText({ scope, rows, me: board.me, total: board.trainers, resets: board.weekEnd ? resetsIn(board.weekEnd) : null }) })
+    } catch {
+      toast('Couldn’t open sharing. Please try again.')
+    }
+  }
   const podium = rows.slice(0, 3).filter((r) => r.minutes > 0)
   const list = rows.slice(podium.length)
   const friendsOnlyMe = scope === 'friends' && board.loaded && !board.error && board.trainers <= 1
@@ -222,10 +231,18 @@ export function RanksScreen() {
       <Reveal index={0} style={{ gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <AppText role="title">Ranks</AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <PressableScale onPress={share} disabled={!board.loaded || !!board.error} label="Share this week's ranks">
+            <View style={[styles.shareBtn, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
+              <Ionicons name="share-social-outline" size={18} color={c.ink} />
+            </View>
+          </PressableScale>
           <PressableScale onPress={openFriends} label={incoming ? `Friends, ${incoming} new requests` : 'Friends'}>
             <View style={[styles.addBtn, { backgroundColor: c.surface, borderColor: c.lineStrong }]}>
-              <Ionicons name="person-add-outline" size={15} color={c.ink} />
-              <AppText role="label" style={{ fontSize: 13, lineHeight: 16 }}>Add friends</AppText>
+              <Ionicons name="person-add-outline" size={17} color={c.ink} />
+              <AppText role="label" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontSize: 14, lineHeight: 18 }}>
+                Add friends
+              </AppText>
               {incoming > 0 && (
                 <View style={[styles.badge, { backgroundColor: h.accent, borderColor: c.bg }]}>
                   <AppText role="caption" style={{ color: '#FFFFFF', fontSize: 10, lineHeight: 12 }}>
@@ -235,6 +252,7 @@ export function RanksScreen() {
               )}
             </View>
           </PressableScale>
+          </View>
         </View>
         <AppText role="hudLarge" tone="ink2" fit>Focus minutes this week{board.weekEnd ? ` · ${resetsIn(board.weekEnd)}` : ''}</AppText>
       </Reveal>
@@ -263,7 +281,7 @@ export function RanksScreen() {
           <Button title="Add friends" icon="person-add" shape="rounded" onPress={openFriends} feedback="select" />
         </View>
       ) : board.loaded && podium.length > 0 ? (
-        <Podium top={podium} />
+        <Podium top={podium} onOpen={openTrainer} />
       ) : null}
 
       {board.loaded && !board.error && !friendsOnlyMe && list.length > 0 ? (
@@ -304,7 +322,8 @@ const styles = StyleSheet.create({
   bone: { height: 12, borderRadius: 6 },
   you: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: radius.panel },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  addBtn: { height: 34, paddingHorizontal: 11, borderRadius: 11, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1 },
+  shareBtn: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  addBtn: { height: 40, paddingHorizontal: 14, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1 },
   badge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   invite: { alignItems: 'center', gap: 10, paddingVertical: 32, paddingHorizontal: 20, borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.panel },
 })

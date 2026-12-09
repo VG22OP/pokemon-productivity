@@ -30,6 +30,7 @@ const card = (p: typeof profiles.$inferSelect) => ({
   username: p.username,
   partnerSpecies: p.partnerSpecies,
   avatarSpecies: p.avatarSpecies,
+  frame: p.frame,
   partnerName: p.partnerName,
   partnerLevel: p.partnerLevel,
 })

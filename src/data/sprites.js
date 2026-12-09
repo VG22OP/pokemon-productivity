@@ -20,10 +20,14 @@ const sprites = {
   63: { src: require('../../assets/pokemon/anim/63.gif'), w: 69, h: 53, c: [0.471, 0.544], sleep: require('../../assets/pokemon/sleep/63.png') },
   64: { src: require('../../assets/pokemon/anim/64.gif'), w: 70, h: 71, c: [0.579, 0.499], sleep: require('../../assets/pokemon/sleep/64.png') },
   65: { src: require('../../assets/pokemon/anim/65.gif'), w: 77, h: 79, c: [0.51, 0.518], sleep: require('../../assets/pokemon/sleep/65.png') },
+  66: { src: require('../../assets/pokemon/anim/66.gif'), w: 39, h: 63, c: [0.537, 0.54], sleep: require('../../assets/pokemon/sleep/66.png') },
+  67: { src: require('../../assets/pokemon/anim/67.gif'), w: 72, h: 87, c: [0.484, 0.487], sleep: require('../../assets/pokemon/sleep/67.png') },
+  68: { src: require('../../assets/pokemon/anim/68.gif'), w: 84, h: 100, c: [0.547, 0.448], sleep: require('../../assets/pokemon/sleep/68.png') },
   92: { src: require('../../assets/pokemon/anim/92.gif'), w: 52, h: 61, c: [0.483, 0.554], sleep: require('../../assets/pokemon/sleep/92.png') },
   93: { src: require('../../assets/pokemon/anim/93.gif'), w: 85, h: 73, c: [0.557, 0.498], sleep: require('../../assets/pokemon/sleep/93.png') },
   94: { src: require('../../assets/pokemon/anim/94.gif'), w: 84, h: 78, c: [0.503, 0.529], sleep: require('../../assets/pokemon/sleep/94.png') },
   95: { src: require('../../assets/pokemon/anim/95.gif'), w: 90, h: 115, c: [0.517, 0.546], sleep: require('../../assets/pokemon/sleep/95.png') },
+  125: { src: require('../../assets/pokemon/anim/125.gif'), w: 78, h: 78, c: [0.537, 0.601], sleep: require('../../assets/pokemon/sleep/125.png') },
   147: { src: require('../../assets/pokemon/anim/147.gif'), w: 46, h: 63, c: [0.49, 0.563], sleep: require('../../assets/pokemon/sleep/147.png') },
   148: { src: require('../../assets/pokemon/anim/148.gif'), w: 67, h: 93, c: [0.499, 0.64], sleep: require('../../assets/pokemon/sleep/148.png') },
   149: { src: require('../../assets/pokemon/anim/149.gif'), w: 85, h: 98, c: [0.45, 0.51], sleep: require('../../assets/pokemon/sleep/149.png') },
@@ -37,7 +41,10 @@ const sprites = {
   159: { src: require('../../assets/pokemon/anim/159.gif'), w: 52, h: 78, c: [0.503, 0.602], sleep: require('../../assets/pokemon/sleep/159.png') },
   160: { src: require('../../assets/pokemon/anim/160.gif'), w: 82, h: 98, c: [0.552, 0.59], sleep: require('../../assets/pokemon/sleep/160.png') },
   172: { src: require('../../assets/pokemon/anim/172.gif'), w: 51, h: 52, c: [0.516, 0.466], sleep: require('../../assets/pokemon/sleep/172.png') },
+  175: { src: require('../../assets/pokemon/anim/175.gif'), w: 47, h: 47, c: [0.541, 0.512], sleep: require('../../assets/pokemon/sleep/175.png') },
+  176: { src: require('../../assets/pokemon/anim/176.gif'), w: 58, h: 71, c: [0.409, 0.525], sleep: require('../../assets/pokemon/sleep/176.png') },
   208: { src: require('../../assets/pokemon/anim/208.gif'), w: 92, h: 105, c: [0.491, 0.439], sleep: require('../../assets/pokemon/sleep/208.png') },
+  239: { src: require('../../assets/pokemon/anim/239.gif'), w: 73, h: 63, c: [0.554, 0.561], sleep: require('../../assets/pokemon/sleep/239.png') },
   246: { src: require('../../assets/pokemon/anim/246.gif'), w: 46, h: 65, c: [0.488, 0.634], sleep: require('../../assets/pokemon/sleep/246.png') },
   247: { src: require('../../assets/pokemon/anim/247.gif'), w: 55, h: 68, c: [0.43, 0.527], sleep: require('../../assets/pokemon/sleep/247.png') },
   248: { src: require('../../assets/pokemon/anim/248.gif'), w: 75, h: 101, c: [0.548, 0.557], sleep: require('../../assets/pokemon/sleep/248.png') },
@@ -50,6 +57,12 @@ const sprites = {
   258: { src: require('../../assets/pokemon/anim/258.gif'), w: 47, h: 66, c: [0.536, 0.602], sleep: require('../../assets/pokemon/sleep/258.png') },
   259: { src: require('../../assets/pokemon/anim/259.gif'), w: 60, h: 77, c: [0.509, 0.617], sleep: require('../../assets/pokemon/sleep/259.png') },
   260: { src: require('../../assets/pokemon/anim/260.gif'), w: 94, h: 90, c: [0.491, 0.584], sleep: require('../../assets/pokemon/sleep/260.png') },
+  280: { src: require('../../assets/pokemon/anim/280.gif'), w: 32, h: 52, c: [0.502, 0.52], sleep: require('../../assets/pokemon/sleep/280.png') },
+  281: { src: require('../../assets/pokemon/anim/281.gif'), w: 44, h: 68, c: [0.476, 0.405], sleep: require('../../assets/pokemon/sleep/281.png') },
+  282: { src: require('../../assets/pokemon/anim/282.gif'), w: 94, h: 96, c: [0.617, 0.587], sleep: require('../../assets/pokemon/sleep/282.png') },
+  304: { src: require('../../assets/pokemon/anim/304.gif'), w: 39, h: 45, c: [0.502, 0.531], sleep: require('../../assets/pokemon/sleep/304.png') },
+  305: { src: require('../../assets/pokemon/anim/305.gif'), w: 74, h: 58, c: [0.462, 0.607], sleep: require('../../assets/pokemon/sleep/305.png') },
+  306: { src: require('../../assets/pokemon/anim/306.gif'), w: 106, h: 97, c: [0.492, 0.591], sleep: require('../../assets/pokemon/sleep/306.png') },
   371: { src: require('../../assets/pokemon/anim/371.gif'), w: 35, h: 59, c: [0.485, 0.504], sleep: require('../../assets/pokemon/sleep/371.png') },
   372: { src: require('../../assets/pokemon/anim/372.gif'), w: 57, h: 59, c: [0.488, 0.531], sleep: require('../../assets/pokemon/sleep/372.png') },
   373: { src: require('../../assets/pokemon/anim/373.gif'), w: 137, h: 92, c: [0.524, 0.483], sleep: require('../../assets/pokemon/sleep/373.png') },
@@ -65,11 +78,17 @@ const sprites = {
   396: { src: require('../../assets/pokemon/anim/396.gif'), w: 35, h: 46, c: [0.458, 0.575], sleep: require('../../assets/pokemon/sleep/396.png') },
   397: { src: require('../../assets/pokemon/anim/397.gif'), w: 135, h: 122, c: [0.546, 0.491], sleep: require('../../assets/pokemon/sleep/397.png') },
   398: { src: require('../../assets/pokemon/anim/398.gif'), w: 193, h: 195, c: [0.514, 0.458], sleep: require('../../assets/pokemon/sleep/398.png') },
+  403: { src: require('../../assets/pokemon/anim/403.gif'), w: 62, h: 59, c: [0.454, 0.508], sleep: require('../../assets/pokemon/sleep/403.png') },
+  404: { src: require('../../assets/pokemon/anim/404.gif'), w: 70, h: 77, c: [0.432, 0.531], sleep: require('../../assets/pokemon/sleep/404.png') },
+  405: { src: require('../../assets/pokemon/anim/405.gif'), w: 87, h: 99, c: [0.431, 0.54], sleep: require('../../assets/pokemon/sleep/405.png') },
   443: { src: require('../../assets/pokemon/anim/443.gif'), w: 58, h: 57, c: [0.528, 0.521], sleep: require('../../assets/pokemon/sleep/443.png') },
   444: { src: require('../../assets/pokemon/anim/444.gif'), w: 63, h: 76, c: [0.55, 0.525], sleep: require('../../assets/pokemon/sleep/444.png') },
   445: { src: require('../../assets/pokemon/anim/445.gif'), w: 115, h: 108, c: [0.515, 0.512], sleep: require('../../assets/pokemon/sleep/445.png') },
   447: { src: require('../../assets/pokemon/anim/447.gif'), w: 42, h: 61, c: [0.522, 0.465], sleep: require('../../assets/pokemon/sleep/447.png') },
   448: { src: require('../../assets/pokemon/anim/448.gif'), w: 52, h: 96, c: [0.498, 0.527], sleep: require('../../assets/pokemon/sleep/448.png') },
+  466: { src: require('../../assets/pokemon/anim/466.gif'), w: 99, h: 85, c: [0.513, 0.52], sleep: require('../../assets/pokemon/sleep/466.png') },
+  468: { src: require('../../assets/pokemon/anim/468.gif'), w: 93, h: 60, c: [0.469, 0.505], sleep: require('../../assets/pokemon/sleep/468.png') },
+  475: { src: require('../../assets/pokemon/anim/475.gif'), w: 64, h: 101, c: [0.485, 0.529], sleep: require('../../assets/pokemon/sleep/475.png') },
   495: { src: require('../../assets/pokemon/anim/495.gif'), w: 56, h: 55, c: [0.47, 0.458], sleep: require('../../assets/pokemon/sleep/495.png') },
   496: { src: require('../../assets/pokemon/anim/496.gif'), w: 58, h: 82, c: [0.368, 0.55], sleep: require('../../assets/pokemon/sleep/496.png') },
   497: { src: require('../../assets/pokemon/anim/497.gif'), w: 90, h: 108, c: [0.489, 0.667], sleep: require('../../assets/pokemon/sleep/497.png') },
@@ -110,6 +129,9 @@ const sprites = {
   728: { src: require('../../assets/pokemon/anim/728.gif'), w: 58, h: 49, c: [0.53, 0.525], sleep: require('../../assets/pokemon/sleep/728.png') },
   729: { src: require('../../assets/pokemon/anim/729.gif'), w: 67, h: 71, c: [0.531, 0.586], sleep: require('../../assets/pokemon/sleep/729.png') },
   730: { src: require('../../assets/pokemon/anim/730.gif'), w: 82, h: 108, c: [0.492, 0.628], sleep: require('../../assets/pokemon/sleep/730.png') },
+  731: { src: require('../../assets/pokemon/anim/731.gif'), w: 38, h: 56, c: [0.52, 0.516], sleep: require('../../assets/pokemon/sleep/731.png') },
+  732: { src: require('../../assets/pokemon/anim/732.gif'), w: 89, h: 96, c: [0.521, 0.488], sleep: require('../../assets/pokemon/sleep/732.png') },
+  733: { src: require('../../assets/pokemon/anim/733.gif'), w: 88, h: 76, c: [0.492, 0.456], sleep: require('../../assets/pokemon/sleep/733.png') },
   810: { src: require('../../assets/pokemon/anim/810.gif'), w: 51, h: 65, c: [0.482, 0.513], sleep: require('../../assets/pokemon/sleep/810.png') },
   811: { src: require('../../assets/pokemon/anim/811.gif'), w: 79, h: 97, c: [0.536, 0.557], sleep: require('../../assets/pokemon/sleep/811.png') },
   812: { src: require('../../assets/pokemon/anim/812.gif'), w: 101, h: 122, c: [0.507, 0.525], sleep: require('../../assets/pokemon/sleep/812.png') },
@@ -126,10 +148,13 @@ const sprites = {
   10038: { src: require('../../assets/pokemon/anim/10038.gif'), w: 112, h: 92, dex: 94, c: [0.545, 0.605], sleep: require('../../assets/pokemon/sleep/10038.png') }, // Mega Gengar
   10049: { src: require('../../assets/pokemon/anim/10049.gif'), w: 104, h: 119, dex: 248, c: [0.427, 0.585], sleep: require('../../assets/pokemon/sleep/10049.png') }, // Mega Tyranitar
   10050: { src: require('../../assets/pokemon/anim/10050.gif'), w: 118, h: 107, dex: 257, c: [0.47, 0.474], sleep: require('../../assets/pokemon/sleep/10050.png') }, // Mega Blaziken
+  10051: { src: require('../../assets/pokemon/anim/10051.gif'), w: 74, h: 98, dex: 282, c: [0.431, 0.604], sleep: require('../../assets/pokemon/sleep/10051.png') }, // Mega Gardevoir
+  10053: { src: require('../../assets/pokemon/anim/10053.gif'), w: 138, h: 101, dex: 306, c: [0.53, 0.563], sleep: require('../../assets/pokemon/sleep/10053.png') }, // Mega Aggron
   10058: { src: require('../../assets/pokemon/anim/10058.gif'), w: 132, h: 107, dex: 445, c: [0.426, 0.512], sleep: require('../../assets/pokemon/sleep/10058.png') }, // Mega Garchomp
   10059: { src: require('../../assets/pokemon/anim/10059.gif'), w: 58, h: 101, dex: 448, c: [0.529, 0.523], sleep: require('../../assets/pokemon/sleep/10059.png') }, // Mega Lucario
   10064: { src: require('../../assets/pokemon/anim/10064.gif'), w: 122, h: 80, dex: 260, c: [0.537, 0.522], sleep: require('../../assets/pokemon/sleep/10064.png') }, // Mega Swampert
   10065: { src: require('../../assets/pokemon/anim/10065.gif'), w: 74, h: 97, dex: 254, c: [0.495, 0.575], sleep: require('../../assets/pokemon/sleep/10065.png') }, // Mega Sceptile
+  10068: { src: require('../../assets/pokemon/anim/10068.gif'), w: 64, h: 99, dex: 475, c: [0.44, 0.56], sleep: require('../../assets/pokemon/sleep/10068.png') }, // Mega Gallade
   10072: { src: require('../../assets/pokemon/anim/10072.gif'), w: 126, h: 123, dex: 208, c: [0.488, 0.536], sleep: require('../../assets/pokemon/sleep/10072.png') }, // Mega Steelix
   10073: { src: require('../../assets/pokemon/anim/10073.gif'), w: 175, h: 60, dex: 18, c: [0.508, 0.573], sleep: require('../../assets/pokemon/sleep/10073.png') }, // Mega Pidgeot
   10089: { src: require('../../assets/pokemon/anim/10089.gif'), w: 217, h: 71, dex: 373, c: [0.586, 0.508], sleep: require('../../assets/pokemon/sleep/10089.png') }, // Mega Salamence

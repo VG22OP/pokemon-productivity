@@ -3,7 +3,9 @@ import { create } from 'zustand'
 // Transient UI state (never persisted).
 // moments: full-screen reward beats (evolve / mastered), shown one at a time in order.
 // heldXp: EXP already saved but not yet shown, so the bar fills after the attack instead of before it.
-const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false, alarm: null })
+// ending: the session that just ended, shown full-screen by the Session-End Stage until dismissed.
+// trainer: the leaderboard entry open in the trainer sheet.
+const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false, alarm: null, ending: null, trainer: null })
 
 export const useUi = create(initialUi)
 
@@ -20,6 +22,16 @@ export const dismissToast = (id) => set({ toasts: get().toasts.filter((t) => t.i
 
 // ---- music (daily-goal song): true while a track plays, so the Stop pill can show ----
 export const setMusicPlaying = (music) => set({ music })
+
+// ---- session end (components/session/SessionEndStage.js) ----
+// payload: { mode: 'focus' | 'short' | 'long', xp, questXp, levelUp, goal } — what ended and what it earned.
+// Closing it also silences the alarm or song: services/sessionEnd.js dismissEnding (it owns those imports).
+export const showEnding = (payload) => set({ ending: { ...payload, at: Date.now() } })
+export const clearEnding = () => set({ ending: null })
+
+// ---- trainer sheet (components/ranks/TrainerSheet.js): a leaderboard entry, or null ----
+export const openTrainer = (entry) => set({ trainer: entry })
+export const closeTrainer = () => set({ trainer: null })
 
 // ---- in-place celebrations ----
 export const triggerAttack = () => set({ attackKey: get().attackKey + 1 })

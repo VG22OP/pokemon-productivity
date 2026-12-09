@@ -8,10 +8,13 @@ import {
   XP_QUEST, questXp, XP_PER_LEVEL, MASTER_LEVEL, MODE_LIMITS, clampModeMinutes, clampDailyGoal, clampLongBreakEvery, getLine, levelFor, stageFor,
 } from '../data/pokemon'
 import { dayKey, DAY_MS } from '../data/time'
-import { streakFrom } from '../data/analytics'
+import { streakFrom, minutesInWeek } from '../data/analytics'
+import { leagueUp } from '../data/leagues'
 import { initialGame, normalizeGame, totalMsFor } from '../logic/save'
+import { switchMode } from '../logic/timer'
+import { frameUnlocked } from '../logic/achievements'
 import { goalFor, advance, switchPartner, newStartersLeft, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
-import { toast, triggerAttack, triggerLevelUp, triggerReact, holdXp, pushMoment, closeChooser, resetUi } from './ui'
+import { toast, triggerAttack, triggerLevelUp, triggerReact, holdXp, pushMoment, closeChooser, resetUi, showEnding } from './ui'
 import { intent } from './intent'
 import { taskXp, taskLimit } from '../dev/testMode'
 import { feedback } from '../services/feedback'
@@ -233,6 +236,15 @@ export function setAvatar(id) {
   if (id !== null && !get().dex[id]) return
   set({ settings: { ...get().settings, avatar: id } })
 }
+
+// The equipped profile frame (data/frames.js): Classic, or any frame an achievement has unlocked.
+// Returns whether it was put on. Saved in settings, so it syncs and reaches the leaderboard (store/account.js).
+export function setFrame(id) {
+  const frame = id === 'classic' ? null : id
+  if (frame && !frameUnlocked(get().achievements, frame)) return false
+  set({ settings: { ...get().settings, frame } })
+  return true
+}
 export const setAlarm = (on) => set({ settings: { ...get().settings, alarm: on } })
 // alarm details: volume, vibration, ring length, gentle start (values are limited in logic/alarmSettings.js)
 export const setAlarmOption = (patch) => set({ settings: { ...get().settings, ...patch } })
@@ -274,7 +286,8 @@ export const removeTask = (id) => set({ tasks: get().tasks.filter((t) => t.id !=
 // session was started with (`total`). Notifications and the screen both read it; neither keeps a copy.
 const totalFor = (mode) => totalMsFor(mode, get().settings)
 export const timerTotal = (t) => t.total ?? totalMsFor(t.mode, get().settings)
-const idle = (mode) => ({ mode, running: false, endsAt: 0, left: totalFor(mode), total: totalFor(mode), startedAt: null, cycle: get().timer.cycle ?? 0 })
+// A fresh record for `mode`. A focus session parked during a break (logic/timer.js) rides along untouched.
+const idle = (mode) => ({ mode, running: false, endsAt: 0, left: totalFor(mode), total: totalFor(mode), startedAt: null, cycle: get().timer.cycle ?? 0, parked: get().timer.parked ?? null })
 
 export function startTimer() {
   const t = get().timer
@@ -299,9 +312,11 @@ export function resetTimer() {
   set({ timer: idle(t.mode) })
 }
 
+// Switching modes never throws away a paused focus session: taking a break parks it and coming back to focus
+// resumes it (logic/timer.js switchMode). A running timer can't switch.
 export function setMode(mode) {
-  if (get().timer.running) return
-  set({ timer: idle(mode) })
+  const next = switchMode(get().timer, mode, totalFor)
+  if (next !== get().timer) set({ timer: next })
 }
 
 // A fresh (unstarted) focus timer follows the chosen length; one that is paused mid-session keeps it.
@@ -318,21 +333,24 @@ function finishTimer() {
   const { mode, endsAt } = timer
   const minutes = Math.round(timerTotal(timer) / 60000)
   // A session that ended while the app was away (screen dark, app closed) is completed as old news
-  // (logic/alerts.js): the background alert already did the ringing, so no alarm, no fanfare and no
+  // (logic/alerts.js): the background alert already did the ringing, so no alarm, no fanfare, no stage and no
   // auto-started break now — any of those would be an alarm nobody asked for. The session, its EXP
   // and the streak still count, exactly as if the app had been open the whole time.
   const stale = completionIsStale(endsAt, get().settings)
   // First thing: stop the clock. A second call (another tick, or the app reopening) then finds nothing to finish.
   set({ timer: idle(mode) })
-  if (!stale && get().settings.alarm) ringAlarm(mode, get().settings)
   if (mode !== 'focus') {
     if (mode === 'long') set({ timer: { ...get().timer, cycle: 0 } }) // a long break ends the cycle
     flushWrite()
-    if (!stale) feedback.quest()
-    toast('Break over. Back to it')
+    if (stale) return toast('Break over. Back to it')
+    // the alarm is the sound when it's on; otherwise a short jingle. The stage says the break is over either way.
+    if (get().settings.alarm) ringAlarm(mode, get().settings)
+    else feedback.quest()
+    showEnding({ mode })
     return
   }
 
+  const weekBefore = minutesInWeek(get().log) // for a league promotion, before this session counts
   logEvent('focus', { minutes })
   const session = { id: uuid(), endedAt: new Date(endsAt).toISOString(), minutes }
   if (timer.startedAt) session.startedAt = new Date(timer.startedAt).toISOString()
@@ -349,19 +367,44 @@ function finishTimer() {
   const { autoBreak, longBreakEvery } = get().settings
   if (autoBreak && !stale) setTimeout(() => startAutoBreak(cycle >= longBreakEvery ? 'long' : 'short'), AUTO_BREAK_AT)
 
-  triggerReact()
-  if (!stale) feedback.victory()
-  setTimeout(triggerAttack, ATTACK_AT)
+  const weekAfter = minutesInWeek(get().log)
+  const levelBefore = levelFor(get().partner?.xp ?? 0)
   const text = reward.bonus ? `+${reward.base} EXP · streak +${reward.bonus}` : `+${reward.base} EXP`
-  awardXp(reward.total, { text, revealDelay: REVEAL_AT, evolveDelay: 900, soundDelay: 300 })
 
-  if (daily.completesQuest) {
-    if (!stale) {
-      setTimeout(feedback.quest, REVEAL_AT + 1400)
-      setTimeout(playDailyGoalMusic, REVEAL_AT + 2600) // after the quest jingle; silent until a track is added (data/music.js)
+  if (stale) {
+    // old news: the partner cheers and attacks in its habitat when the app opens, quietly
+    triggerReact()
+    setTimeout(triggerAttack, ATTACK_AT)
+    awardXp(reward.total, { text, revealDelay: REVEAL_AT, evolveDelay: 900, soundDelay: 300 })
+    if (daily.completesQuest) awardXp(daily.questXp, { text: `Daily goal +${daily.questXp} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
+  } else {
+    // Completing the daily goal is celebrated with the victory song alone, straight away, in place of the alarm.
+    // With Sound off (or no track) the song can't play, so the alarm rings as usual and nothing goes unnoticed.
+    const celebrate = daily.completesQuest && playDailyGoalMusic()
+    const ringing = !celebrate && get().settings.alarm
+    if (ringing) ringAlarm('focus', get().settings)
+    else if (!celebrate) feedback.victory()
+    awardXp(reward.total, { text, revealDelay: REVEAL_AT, evolveDelay: 900, soundDelay: 300 })
+    if (daily.completesQuest) {
+      if (!celebrate && !ringing) setTimeout(feedback.quest, REVEAL_AT + 1400)
+      awardXp(daily.questXp, { text: `Daily goal +${daily.questXp} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
     }
-    awardXp(daily.questXp, { text: `Daily goal +${daily.questXp} EXP`, revealDelay: REVEAL_AT + 1400, evolveDelay: 600 })
+    // The Session-End Stage plays the attack centre-stage (components/session/SessionEndStage.js), so the
+    // habitat behind it stays still. Evolutions and other moments queue up and play once it is closed.
+    const levelAfter = levelFor(get().partner?.xp ?? 0)
+    showEnding({
+      mode: 'focus',
+      minutes,
+      xp: reward.base,
+      bonus: reward.bonus,
+      questXp: daily.completesQuest ? daily.questXp : 0,
+      levelUp: levelAfter > levelBefore ? levelAfter : null,
+      goal: celebrate,
+    })
   }
+
+  const promotion = leagueUp(weekBefore, weekAfter)
+  if (promotion) pushMoment({ kind: 'league', from: promotion.from.key, to: promotion.to.key, minutes: weekAfter }, REVEAL_AT + 1600)
 }
 
 // The break that follows the focus session that just ended: every Nth one (Settings > Long break every) is long.

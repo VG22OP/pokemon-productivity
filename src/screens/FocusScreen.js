@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePokemon } from '../hooks/usePokemon'
+import { useCountdown } from '../hooks/useCountdown'
 import { useShallow } from 'zustand/react/shallow'
 import { useGame, startTimer, pauseTimer, resetTimer, setMode, setCompanion, setModeMinutes, timerTotal } from '../store/game'
 import { useUi, openChooser, openSettings } from '../store/ui'
@@ -24,18 +25,10 @@ import { TimerDisplay, formatClock } from '../components/focus/TimerDisplay'
 import { DailyQuest } from '../components/focus/DailyQuest'
 import { TimerControl } from '../components/focus/TimerControl'
 
-const MODE_OPTIONS = Object.entries(MODES).map(([key, m]) => ({ key, label: m.label }))
-
-// Re-render a few times a second only while the timer is running.
-function useNow(active) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(id)
-  }, [active])
-  return now
-}
+// The mode tabs. A focus session parked while a break runs (logic/timer.js) shows its time on the Focus
+// tab, so it is plain that nothing was lost and where to go to pick it up again.
+const modeOptions = (parked) =>
+  Object.entries(MODES).map(([key, m]) => ({ key, label: key === 'focus' && parked ? `${m.label} · ${formatClock(parked.left)}` : m.label }))
 
 const today = () => shortDate(Date.now()).toUpperCase() // IST, like the rest of the day logic
 
@@ -90,7 +83,8 @@ export function FocusScreen() {
   // A companion from the Pokédex takes the partner's place in the habitat (EXP still goes to the partner).
   const buddy = companion ? species(companion) : null
   const shown = buddy ?? { line, stage, name, type: line.type }
-  const now = useNow(timer.running)
+  const now = useCountdown(timer.running, timer.endsAt)
+  const options = useMemo(() => modeOptions(timer.parked), [timer.parked])
 
   const total = timerTotal(timer)
   const remaining = timer.running ? Math.max(0, timer.endsAt - now) : timer.left
@@ -172,7 +166,7 @@ export function FocusScreen() {
         </Reveal>
 
         <Reveal index={2} style={{ gap }}>
-          <Segmented label="Timer mode" options={MODE_OPTIONS} value={timer.mode} onChange={setMode} disabled={timer.running} />
+          <Segmented label="Timer mode" options={options} value={timer.mode} onChange={setMode} disabled={timer.running} />
           <TimerDisplay remainingMs={remaining} caption={caption} size={compact ? 56 : 68} />
         </Reveal>
 

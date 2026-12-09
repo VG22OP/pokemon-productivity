@@ -9,6 +9,9 @@ import { usePokemon } from '../hooks/usePokemon'
 import { useStudyLog } from '../store/study'
 import { computeAnalytics, formatMinutes, formatTotalTime, focusByHour } from '../data/analytics'
 import { earnedLeagues, LEAGUES } from '../data/leagues'
+import { ACHIEVEMENTS } from '../data/achievements'
+import { FRAMES } from '../data/frames'
+import { achievementStats, phasesFor, mergePhases, unlockedFrameIds } from '../logic/achievements'
 import { STREAK_BONUS_CAP } from '../data/pokemon'
 import { useTheme } from '../theme/ThemeContext'
 import { radius } from '../theme/tokens'
@@ -23,6 +26,8 @@ import { FocusBars } from '../components/profile/FocusBars'
 import { Heatmap } from '../components/profile/Heatmap'
 import { FocusHours } from '../components/profile/FocusHours'
 import { SignOutButton } from '../components/profile/SignOutButton'
+import { FrameStrip } from '../components/profile/FrameStrip'
+import { AchievementsSection } from '../components/profile/AchievementsSection'
 
 function Panel({ children, style }) {
   const { c } = useTheme()
@@ -110,7 +115,13 @@ function StreakCard({ days, best, week }) {
 export function ProfileScreen() {
   const insets = useSafeAreaInsets()
   const { c, h } = useTheme()
-  const { settings, dex } = useGameState()
+  const game = useGameState()
+  const { settings, dex } = game
+  // achievements are measured on this phone's game record, the same one their saved phases come from
+  const stats = useMemo(() => achievementStats(game), [game.log, game.dex, game.roster, game.partner, game.mastered]) // eslint-disable-line react-hooks/exhaustive-deps
+  const phases = useMemo(() => mergePhases(game.achievements, phasesFor(stats)), [game.achievements, stats])
+  const framesEarned = unlockedFrameIds(phases).length - 1
+  const achievementsDone = ACHIEVEMENTS.filter((ach) => phases[ach.id] >= ach.phases.length).length
   const { profile } = useAccount()
   const { name, level, spriteId } = usePokemon()
   // one study log for every number on this screen: the server's sessions plus any not uploaded yet
@@ -140,6 +151,7 @@ export function ProfileScreen() {
           username={profile?.username}
           since={since}
           avatarId={settings.avatar ?? spriteId}
+          frame={settings.frame}
           partnerLine={`${name} · Lv${level}`}
           minutes={week.minutes}
           bestWeek={a.bestWeek}
@@ -197,7 +209,17 @@ export function ProfileScreen() {
         </Panel>
       </Reveal>
 
-      <Reveal index={5}>
+      <Reveal index={5} style={{ gap: 12 }}>
+        <SectionLabel right={`${framesEarned}/${FRAMES.length - 1} earned`}>Frames</SectionLabel>
+        <FrameStrip avatarId={settings.avatar ?? spriteId} equipped={settings.frame} phases={phases} />
+      </Reveal>
+
+      <Reveal index={6} style={{ gap: 12 }}>
+        <SectionLabel right={`${achievementsDone}/${ACHIEVEMENTS.length} complete`}>Achievements</SectionLabel>
+        <AchievementsSection stats={stats} phases={phases} wearing={settings.frame} />
+      </Reveal>
+
+      <Reveal index={7}>
         <SignOutButton onPress={signOut} />
       </Reveal>
     </ScrollView>

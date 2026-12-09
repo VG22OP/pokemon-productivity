@@ -57,6 +57,23 @@ test('advance: Mega Evolution only at Lv32 and only once', () => {
   assert.deepEqual(advance(dratini, 1).newForms, [])
 })
 
+test('advance: a lone-evolved partner (Gallade) never evolves normally, and Mega Evolves at Lv32', () => {
+  const gallade = { region: 'mystic', index: 3 }
+  const early = advance({ ...gallade, xp: 0 }, 100)
+  assert.equal(early.levelAfter, 3)
+  assert.equal(early.evolved, false)
+  assert.equal(early.stageAfter, 0)
+  assert.deepEqual(early.newForms, [])
+  const master = advance({ ...gallade, xp: 15 * XP_PER_LEVEL - 1 }, 1)
+  assert.equal(master.becameMaster, true)
+  const mega = advance({ ...gallade, xp: 31 * XP_PER_LEVEL - 1 }, 1)
+  assert.equal(mega.megaEvolved, true)
+  assert.deepEqual(mega.newForms, [10068])
+  assert.equal(mega.stageAfter, 1)
+  // no normal evolutions to finish: a fresh Gallade can already hand over to a new partner
+  assert.equal(canMoveOn({ ...gallade, xp: 0 }), true)
+})
+
 test('canMoveOn once the last normal evolution is reached', () => {
   assert.equal(canMoveOn(null), false)
   assert.equal(canMoveOn({ region: 'kanto', index: 0, xp: 10 * XP_PER_LEVEL }), false) // Lv11

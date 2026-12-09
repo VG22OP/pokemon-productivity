@@ -66,6 +66,9 @@ function PopIn({ children }) {
 function Option({ starter, selected, unavailable, locked, raised, current, count, onPress }) {
   const { c, habitatOf } = useTheme()
   const h = habitatOf(starter.type)
+  // the option row is one line of discs: five in a region (Mystic, Wings) must stay narrower
+  // than the 360dp-wide phone screens, or the discs crowd into each other
+  const disc = count >= 5 ? 56 : count > 3 ? 64 : 76
   return (
     <PressableScale
       onPress={onPress}
@@ -78,9 +81,9 @@ function Option({ starter, selected, unavailable, locked, raised, current, count
       <View style={{ alignItems: 'center', gap: 8, opacity: unavailable && !locked ? 0.45 : 1 }}>
         <View
           style={{
-            width: count > 3 ? 64 : 76,
-            height: count > 3 ? 64 : 76,
-            borderRadius: count > 3 ? 32 : 38,
+            width: disc,
+            height: disc,
+            borderRadius: disc / 2,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: selected ? h.disc : c.sunken,
@@ -88,7 +91,7 @@ function Option({ starter, selected, unavailable, locked, raised, current, count
             borderColor: selected ? h.accent : 'transparent',
           }}
         >
-          <PokemonSprite id={starter.ids[0]} fit={count > 3 ? 46 : 54} maxScale={1.3} centered tint={locked ? c.ink3 : undefined} style={locked ? { opacity: 0.45 } : null} />
+          <PokemonSprite id={starter.ids[0]} fit={count >= 5 ? 40 : count > 3 ? 46 : 54} maxScale={1.3} centered tint={locked ? c.ink3 : undefined} style={locked ? { opacity: 0.45 } : null} />
           {locked && (
             <View style={{ position: 'absolute', bottom: -2, right: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: c.inverse, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="lock-closed" size={13} color={c.onInverse} />

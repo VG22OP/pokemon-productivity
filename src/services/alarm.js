@@ -5,7 +5,7 @@ import { startAlarmSound, stopAlarmSound } from './audio'
 import { ALARM_DEFAULTS } from '../logic/alarmSettings'
 
 // The end-of-session alarm while the app is open: the alarm sound on a loop, a repeating vibration and
-// the alarm card (components/AlarmCard.js) until the trainer stops it, or for the chosen ring length.
+// the Session-End Stage (components/session/SessionEndStage.js) until the trainer taps it, or for the chosen ring length.
 // How it rings comes from the alarm settings (Settings > Alarm): volume, vibration, ring length, gentle start.
 // (With the app in the background the notification is the alarm: services/notifications.js.)
 const PATTERN = [0, 700, 500]

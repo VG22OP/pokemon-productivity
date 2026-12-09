@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  REGIONS, species, stageFor, getLine, lineByKey, isRegionLocked, MEGA_LEVEL, MASTER_LEVEL, ALL_SPECIES_IDS, DEX_TOTAL, levelFor, XP_PER_LEVEL,
+  REGIONS, species, stageFor, getLine, lineByKey, isRegionLocked, isFinalNormal, MEGA_LEVEL, MASTER_LEVEL, ALL_SPECIES_IDS, DEX_TOTAL, levelFor, XP_PER_LEVEL,
 } from '../src/data/pokemon.js'
 
 const lines = REGIONS.flatMap((r) => r.starters)
@@ -17,6 +17,9 @@ const THREE = [
   ['Axew', 'Fraxure', 'Haxorus'], ['Sandile', 'Krokorok', 'Krookodile'], ['Dratini', 'Dragonair', 'Dragonite'],
   ['Abra', 'Kadabra', 'Alakazam'], ['Rowlet', 'Dartrix', 'Decidueye'], ['Litten', 'Torracat', 'Incineroar'],
   ['Popplio', 'Brionne', 'Primarina'],
+  ['Shinx', 'Luxio', 'Luxray'], ['Elekid', 'Electabuzz', 'Electivire'], ['Togepi', 'Togetic', 'Togekiss'],
+  ['Ralts', 'Kirlia', 'Gardevoir'], ['Machop', 'Machoke', 'Machamp'], ['Aron', 'Lairon', 'Aggron'],
+  ['Pikipek', 'Trumbeak', 'Toucannon'],
 ]
 const TWO = [['Scraggy', 'Scrafty'], ['Riolu', 'Lucario'], ['Noibat', 'Noivern'], ['Onix', 'Steelix']]
 
@@ -38,6 +41,42 @@ test('every requested two-stage line exists', () => {
   }
 })
 
+test('cross-generation lines carry their canonical stage ids', () => {
+  // Elekid and Togepi are babies the National Dex added after their evolutions: their stage ids
+  // do not run in order, so they cannot live in the consecutive-id test above.
+  assert.deepEqual(byFirst('Elekid').stages, [239, 125, 466])
+  assert.deepEqual(byFirst('Togepi').stages, [175, 176, 468])
+})
+
+test('the requested partners live in the right regions, appended after the existing lines', () => {
+  const expect = {
+    'special-3': ['Togepi', 'fairy'], 'wings-4': ['Pikipek', 'flying'], 'wild-3': ['Aron', 'steel'],
+    'mystic-2': ['Ralts', 'psychic'], 'mystic-3': ['Gallade', 'psychic'], 'mystic-4': ['Machop', 'fighting'],
+    'volt-0': ['Shinx', 'electric'], 'volt-1': ['Elekid', 'electric'],
+  }
+  assert.equal(REGIONS.length, 14)
+  for (const [key, [name, type]] of Object.entries(expect)) {
+    const l = lineByKey(key)
+    assert.ok(l, `${key} missing`)
+    assert.equal(l.stageNames[0], name, key)
+    assert.equal(l.type, type, key)
+  }
+})
+
+test('Gallade stands alone: final from Lv1, no normal evolutions, Mega Gallade at Lv32', () => {
+  const gallade = lineByKey('mystic-3')
+  assert.deepEqual(gallade.stages, [475])
+  assert.deepEqual(gallade.stageNames, ['Gallade'])
+  assert.deepEqual(gallade.evolve, [])
+  assert.equal(gallade.mega.id, 10068)
+  assert.deepEqual([1, 31, 32, 60].map((lv) => stageFor(lv, gallade)), [0, 0, 1, 1])
+  assert.equal(gallade.names[stageFor(32, gallade)], 'Mega Gallade')
+  // he is his line's final form from the first level, so a fresh Gallade already counts as fully raised
+  assert.equal(isFinalNormal(1, gallade), true)
+  assert.equal(species(10068).mega, true)
+  assert.equal(species(10068).name, 'Mega Gallade')
+})
+
 test('Pidgey is spelled correctly everywhere', () => {
   const all = lines.flatMap((l) => l.names).join(' ')
   assert.ok(all.includes('Pidgey'))
@@ -45,7 +84,7 @@ test('Pidgey is spelled correctly everywhere', () => {
 })
 
 test('national dex ids of the new lines are the canonical ones', () => {
-  const expect = { Oshawott: 501, Snivy: 495, Tepig: 498, Scorbunny: 813, Grookey: 810, Sobble: 816, Turtwig: 387, Chimchar: 390, Piplup: 393, Pidgey: 16, Gible: 443, Larvitar: 246, Bagon: 371, Starly: 396, Fletchling: 661, Axew: 610, Sandile: 551, Dratini: 147, Abra: 63, Rowlet: 722, Litten: 725, Popplio: 728, Scraggy: 559, Riolu: 447, Noibat: 714 }
+  const expect = { Oshawott: 501, Snivy: 495, Tepig: 498, Scorbunny: 813, Grookey: 810, Sobble: 816, Turtwig: 387, Chimchar: 390, Piplup: 393, Pidgey: 16, Gible: 443, Larvitar: 246, Bagon: 371, Starly: 396, Fletchling: 661, Axew: 610, Sandile: 551, Dratini: 147, Abra: 63, Rowlet: 722, Litten: 725, Popplio: 728, Scraggy: 559, Riolu: 447, Noibat: 714, Shinx: 403, Ralts: 280, Machop: 66, Aron: 304, Pikipek: 731 }
   for (const [name, id] of Object.entries(expect)) {
     const l = byFirst(name)
     assert.equal(l.stages[0], id, name)

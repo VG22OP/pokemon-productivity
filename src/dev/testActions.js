@@ -5,7 +5,9 @@
 // edits thresholds or the Mega rules. Every action does nothing outside __DEV__.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useGame, awardXp } from '../store/game'
-import { toast } from '../store/ui'
+import { toast, pushMoment, showEnding } from '../store/ui'
+import { ringAlarm } from '../services/alarm'
+import { playDailyGoalMusic } from '../services/celebration'
 import { XP_PER_LEVEL, MEGA_LEVEL, getLine, levelFor } from '../data/pokemon'
 import { megaStatus } from '../logic/rules'
 import { SYNC_KEYS, adoptFromCloud } from '../logic/save'
@@ -114,4 +116,29 @@ export function megaReport() {
   if (m.active) return `Mega active: ${m.name}. ${m.name} is ${get().dex[line.mega.id] ? '' : 'NOT '}registered in the Pokédex.`
   if (!m.atFinalForm) return `${m.name} needs the final form first (Lv${line.evolve.at(-1)}). Now Lv${m.level}.`
   return `Final form reached. ${m.name} comes automatically at Lv${m.requiredLevel}: ${m.expToGo} EXP to go (Lv${m.level} now).`
+}
+
+// ---- previews: the real moments, without changing any progress (they only touch what is on screen) ----
+
+// The Session-End Stage after a focus session. ring: with the alarm (tap anywhere stops it); goal: the daily-goal
+// act with the victory song instead of the alarm.
+export function previewSessionEnd({ ring = true, goal = false } = {}) {
+  if (!__DEV__) return
+  const playing = goal && playDailyGoalMusic()
+  if (ring && !playing) ringAlarm('focus', get().settings)
+  showEnding({ mode: 'focus', minutes: 25, xp: 25, bonus: 3, questXp: goal ? 20 : 0, levelUp: null, goal: playing })
+}
+
+export function previewBreakEnd() {
+  if (!__DEV__) return
+  ringAlarm('short', get().settings)
+  showEnding({ mode: 'short' })
+}
+
+export function previewLeagueUp() {
+  if (__DEV__) pushMoment({ kind: 'league', from: 'silver', to: 'gold', minutes: 372 })
+}
+
+export function previewAchievement(id = 'focus-legend') {
+  if (__DEV__) pushMoment({ kind: 'achievement', id })
 }

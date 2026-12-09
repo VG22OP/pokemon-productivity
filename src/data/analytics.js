@@ -68,6 +68,12 @@ export function bestWeekMinutes(log) {
   return Math.max(0, ...weeks.values())
 }
 
+// Focus minutes in the Monday-to-Sunday week that `now` falls in: the number the weekly league is decided on.
+export function minutesInWeek(log, now = Date.now()) {
+  const from = startOfWeek(now)
+  return log.filter((e) => e.kind === 'focus' && e.t >= from && e.t < from + 7 * DAY).reduce((n, e) => n + sessionMinutes(e), 0)
+}
+
 // Streak = consecutive Indian-time days with at least one finished focus session, counted from the same log as
 // every other number (tasks and other EXP don't count). It stays alive through today until midnight: if today
 // has nothing yet, a run that ended yesterday still counts. best = the longest run on record.
@@ -97,7 +103,7 @@ export function computeAnalytics(log, now = Date.now()) {
   const minutesIn = (from, to) => focus.filter((e) => e.t >= from && e.t < to).reduce((n, e) => n + sessionMinutes(e), 0)
 
   const week = startOfWeek(now)
-  const thisWeek = minutesIn(week, week + 7 * DAY)
+  const thisWeek = minutesInWeek(log, now)
   const lastWeek = minutesIn(week - 7 * DAY, week)
   const delta = lastWeek > 0 ? Math.round(((thisWeek - lastWeek) / lastWeek) * 100) : null
 

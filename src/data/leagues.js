@@ -21,6 +21,14 @@ export function leagueFor(weeklyMinutes) {
   return LEAGUES.reduce((current, l) => (m >= l.min ? l : current), LEAGUES[0])
 }
 
+// A promotion between two weekly totals of the same week: { from, to } leagues, or null when the league
+// stayed the same (or, after a weekly reset, went down).
+export function leagueUp(before, after) {
+  const from = leagueFor(before)
+  const to = leagueFor(after)
+  return LEAGUES.indexOf(to) > LEAGUES.indexOf(from) ? { from, to } : null
+}
+
 // The league above this one and how far away it is; null at the top.
 export function nextLeague(weeklyMinutes) {
   const m = Math.max(0, weeklyMinutes || 0)

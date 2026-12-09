@@ -13,11 +13,12 @@ import { useAccount, bootstrap } from './src/store/account'
 import { getLine } from './src/data/pokemon'
 import { initAudio } from './src/services/audio'
 import { initNotifications } from './src/services/notifications'
+import { initAchievements } from './src/store/achievements'
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext'
 import { TabBar } from './src/components/TabBar'
 import { ToastHost } from './src/components/ToastHost'
-import { AlarmCard } from './src/components/AlarmCard'
-import { DailyGoalPopup } from './src/components/DailyGoalPopup'
+import { SessionEndStage } from './src/components/session/SessionEndStage'
+import { TrainerSheet } from './src/components/ranks/TrainerSheet'
 import { MomentHost } from './src/components/pokemon/MomentHost'
 import { FocusScreen } from './src/screens/FocusScreen'
 import { TasksScreen } from './src/screens/TasksScreen'
@@ -96,9 +97,9 @@ function Shell() {
   return (
     <Frame>
       {content}
-      <AlarmCard />
       <ToastHost />
-      <DailyGoalPopup />
+      <TrainerSheet />
+      <SessionEndStage />
     </Frame>
   )
 }
@@ -120,10 +121,11 @@ export default function App() {
 
   useEffect(() => {
     initAudio()
-    // alerts are set up once the saved game (and any timer that was running) has loaded
+    // alerts and achievements are set up once the saved game (and any timer that was running) has loaded
     hydrate().finally(() => {
       setHydrated(true)
       initNotifications()
+      initAchievements()
     })
     bootstrap()
   }, [])

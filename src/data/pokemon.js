@@ -60,7 +60,9 @@ const line = (group, index, type, stages, stageNames, mega = null) => ({
   type,
   stages,
   stageNames,
-  evolve: stages.length === 3 ? [5, 12] : [10],
+  // three-stage lines evolve at Lv5 and Lv12, two-stage at Lv10; a one-stage line (a lone
+  // evolved form such as Gallade) has no normal evolutions - it starts final and only Mega Evolves
+  evolve: stages.length === 3 ? [5, 12] : stages.length === 2 ? [10] : [],
   mega: mega && { ...mega, level: MEGA_LEVEL },
   ids: mega ? [...stages, mega.id] : stages,
   names: mega ? [...stageNames, mega.name] : stageNames,
@@ -154,6 +156,7 @@ export const REGIONS = [
       line('special', 0, 'electric', [172, 25, 26], ['Pichu', 'Pikachu', 'Raichu']),
       line('special', 1, 'rock', [95, 208], ['Onix', 'Steelix'], { id: 10072, name: 'Mega Steelix' }),
       line('special', 2, 'ghost', [92, 93, 94], ['Gastly', 'Haunter', 'Gengar'], { id: 10038, name: 'Mega Gengar' }),
+      line('special', 3, 'fairy', [175, 176, 468], ['Togepi', 'Togetic', 'Togekiss']),
     ],
   },
   {
@@ -164,6 +167,7 @@ export const REGIONS = [
       line('wings', 1, 'flying', [396, 397, 398], ['Starly', 'Staravia', 'Staraptor']),
       line('wings', 2, 'flying', [661, 662, 663], ['Fletchling', 'Fletchinder', 'Talonflame']),
       line('wings', 3, 'flying', [714, 715], ['Noibat', 'Noivern']),
+      line('wings', 4, 'flying', [731, 732, 733], ['Pikipek', 'Trumbeak', 'Toucannon']),
     ],
   },
   {
@@ -183,6 +187,7 @@ export const REGIONS = [
       line('wild', 0, 'rock', [246, 247, 248], ['Larvitar', 'Pupitar', 'Tyranitar'], { id: 10049, name: 'Mega Tyranitar' }),
       line('wild', 1, 'dark', [551, 552, 553], ['Sandile', 'Krokorok', 'Krookodile']),
       line('wild', 2, 'dark', [559, 560], ['Scraggy', 'Scrafty']),
+      line('wild', 3, 'steel', [304, 305, 306], ['Aron', 'Lairon', 'Aggron'], { id: 10053, name: 'Mega Aggron' }),
     ],
   },
   {
@@ -191,6 +196,19 @@ export const REGIONS = [
     starters: [
       line('mystic', 0, 'psychic', [63, 64, 65], ['Abra', 'Kadabra', 'Alakazam'], { id: 10037, name: 'Mega Alakazam' }),
       line('mystic', 1, 'fighting', [447, 448], ['Riolu', 'Lucario'], { id: 10059, name: 'Mega Lucario' }),
+      line('mystic', 2, 'psychic', [280, 281, 282], ['Ralts', 'Kirlia', 'Gardevoir'], { id: 10051, name: 'Mega Gardevoir' }),
+      // Gallade is Kirlia's other evolution. The line model keeps one canonical path per line, so
+      // he stands as his own partner: picked already evolved, with Mega Gallade at Lv32.
+      line('mystic', 3, 'psychic', [475], ['Gallade'], { id: 10068, name: 'Mega Gallade' }),
+      line('mystic', 4, 'fighting', [66, 67, 68], ['Machop', 'Machoke', 'Machamp']),
+    ],
+  },
+  {
+    key: 'volt',
+    name: 'Volt',
+    starters: [
+      line('volt', 0, 'electric', [403, 404, 405], ['Shinx', 'Luxio', 'Luxray']),
+      line('volt', 1, 'electric', [239, 125, 466], ['Elekid', 'Electabuzz', 'Electivire']),
     ],
   },
 ]

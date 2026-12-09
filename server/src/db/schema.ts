@@ -15,6 +15,8 @@ export const profiles = pgTable(
     avatarSpecies: integer('avatar_species'),
     // while a focus session runs: when it ends. Friends see "Training" until then (null: not training).
     trainingUntil: timestamp('training_until', { withTimezone: true }),
+    // the avatar frame the trainer has equipped, as a frame id (null: the classic frame). Additive column; old rows keep null.
+    frame: text('frame'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

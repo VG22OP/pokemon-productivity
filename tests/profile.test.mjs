@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { computeAnalytics, buildHeatmap, bestWeekMinutes, heatLevel, minutesByDay, localDayKey, HEAT_LEVELS, formatTotalTime, focusByHour } from '../src/data/analytics.js'
-import { LEAGUES, earnedLeagues, leagueFor, nextLeague } from '../src/data/leagues.js'
+import { computeAnalytics, buildHeatmap, bestWeekMinutes, heatLevel, minutesByDay, localDayKey, HEAT_LEVELS, formatTotalTime, focusByHour, minutesInWeek } from '../src/data/analytics.js'
+import { LEAGUES, earnedLeagues, leagueFor, nextLeague, leagueUp } from '../src/data/leagues.js'
+import { shareText } from '../src/logic/share.js'
 import { MOVES, MOVESETS, ATTACK_KINDS, IMPACT_MARKS, moveFor, slug } from '../src/data/moves.js'
 import { REGIONS } from '../src/data/pokemon.js'
 
@@ -213,4 +214,50 @@ test('streak counts only days with a finished focus session (IST), and matches t
   const longRun = [20, 21, 22, 25].map((d) => ({ t: at(2026, 10, d, 9), kind: 'focus', minutes: 25 }))
   assert.deepEqual(streakFrom(longRun, at(2026, 10, 25, 20)), { current: 1, best: 3 })
   assert.deepEqual(streakFrom([], NOW_FRI), { current: 0, best: 0 })
+})
+
+test('minutes in the current Monday-to-Sunday (IST) week', () => {
+  const MIN = 60000
+  const monday = Date.UTC(2026, 10, 30) - 330 * MIN // Mon 30 Nov 2026, 00:00 IST
+  const log = [
+    { t: monday - MIN, kind: 'focus', minutes: 40 }, // Sunday 23:59 IST: last week
+    { t: monday + MIN, kind: 'focus', minutes: 25 },
+    { t: monday + 3 * 86400000, kind: 'focus', minutes: 50 },
+    { t: monday + 3 * 86400000, kind: 'task' },
+    { t: monday + 7 * 86400000, kind: 'focus', minutes: 30 }, // next Monday: next week
+  ]
+  assert.equal(minutesInWeek(log, monday + 4 * 86400000), 75)
+  assert.equal(minutesInWeek([], monday), 0)
+  assert.equal(computeAnalytics(log, monday + 4 * 86400000).thisWeek, 75, 'the profile uses the same number')
+})
+
+test('a league promotion is reported only when the league goes up', () => {
+  assert.deepEqual(leagueUp(140, 175).from.key, 'bronze')
+  assert.deepEqual(leagueUp(140, 175).to.key, 'silver')
+  assert.equal(leagueUp(100, 140), null, 'still Bronze')
+  assert.equal(leagueUp(400, 120), null, 'a weekly reset is not a promotion')
+  assert.deepEqual([leagueUp(100, 700).from.key, leagueUp(100, 700).to.key], ['bronze', 'platinum'], 'a jump of several leagues')
+})
+
+test('share text: board, top three with time and league, my place, the reset', () => {
+  const rows = [
+    { rank: 1, username: 'misty', minutes: 380 },
+    { rank: 2, username: 'brock', minutes: 160 },
+    { rank: 3, username: 'ash', minutes: 25 },
+    { rank: 4, username: 'gary', minutes: 0 },
+  ]
+  const text = shareText({ scope: 'friends', rows, me: { rank: 3, username: 'ash', minutes: 25 }, total: 4, resets: 'resets in 2d 5h' })
+  assert.equal(
+    text,
+    [
+      'PokeFocus · weekly ranks · Friends',
+      '1. @misty · 6h 20m · Gold',
+      '2. @brock · 2h 40m · Silver',
+      '3. @ash · 25m · Bronze',
+      'Me: #3 of 4 · 25m · Bronze',
+      'The week resets in 2d 5h. Think you can beat me?',
+    ].join('\n'),
+  )
+  const empty = shareText({ scope: 'global', rows: [{ rank: 1, username: 'gary', minutes: 0 }], me: null, total: 1, resets: null })
+  assert.equal(empty, ['PokeFocus · weekly ranks · Everyone', 'Nobody has focused yet this week.', 'Think you can beat me?'].join('\n'))
 })

@@ -8,6 +8,8 @@
 //  - Nothing is invented: progress (xp, dex, mastered, roster, log) is copied as it was found. The one repair:
 //    a line in the Pokédex whose EXP is missing gets back the EXP its furthest registered form needed (repairRoster).
 import { ALARM_DEFAULTS, normalizeAlarm } from './alarmSettings.js'
+import { sanitizePhases } from './achievements.js'
+import { isFrameId } from '../data/frames.js'
 import { MODES, MODE_LIMITS, FOCUS_DEFAULT, DAILY_GOAL, XP_PER_LEVEL, getLine, species, stageFor, levelFor, clampModeMinutes, clampDailyGoal, clampLongBreakEvery } from '../data/pokemon.js'
 
 export const initialGame = () => ({
@@ -19,16 +21,17 @@ export const initialGame = () => ({
   tasks: [], // { id, title, done, rewarded }
   streak: { current: 0, best: 0, last: null },
   daily: { day: null, sessions: 0, claimed: false },
-  settings: { sound: true, notify: true, focusMinutes: FOCUS_DEFAULT, breakMinutes: 5, longBreakMinutes: 15, dailyGoal: DAILY_GOAL, avatar: null, autoBreak: false, longBreakEvery: 4, ...ALARM_DEFAULTS },
-  timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0 },
+  settings: { sound: true, notify: true, focusMinutes: FOCUS_DEFAULT, breakMinutes: 5, longBreakMinutes: 15, dailyGoal: DAILY_GOAL, avatar: null, frame: null, autoBreak: false, longBreakEvery: 4, ...ALARM_DEFAULTS },
+  timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0, parked: null },
   log: [], // { t, kind: 'focus' | 'quit' | 'task', minutes? } — source for the profile analytics
   outbox: [], // finished focus sessions waiting to be uploaded to the leaderboard
   pokemonEpoch: 0, // bumped by a deliberate server-side reset of Pokémon progress (see pokemonResetFrom)
   wipeEpoch: 0, // bumped by a deliberate server-side wipe of the whole game (see wipeFrom)
+  achievements: null, // { [achievementId]: phases reached } (logic/achievements.js); null until first counted, so that count is silent
 })
 
 // Fields that make up the trainer's cloud save (the timer and upload queue stay on the device).
-export const SYNC_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex', 'tasks', 'streak', 'daily', 'settings', 'log', 'pokemonEpoch', 'wipeEpoch']
+export const SYNC_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex', 'tasks', 'streak', 'daily', 'settings', 'log', 'pokemonEpoch', 'wipeEpoch', 'achievements']
 
 // The Pokémon side of a save: what a Pokémon reset clears. History (log, streak, daily, tasks) is never part of it.
 export const POKEMON_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex']
@@ -73,7 +76,14 @@ export const normalizeSettings = (s) => {
     ...normalizeAlarm(merged),
     longBreakEvery: clampLongBreakEvery(merged.longBreakEvery),
     avatar: species(merged.avatar) ? merged.avatar : null,
+    frame: isFrameId(merged.frame) && merged.frame !== 'classic' ? merged.frame : null, // the equipped profile frame (data/frames.js); null = Classic
   }
+}
+
+// A focus session set aside while a break runs (logic/timer.js switchMode): kept only if it still makes sense.
+function normalizeParked(p) {
+  if (!isObject(p) || !(Number.isFinite(p.total) && p.total > 0) || !(Number.isFinite(p.left) && p.left > 0)) return null
+  return { left: Math.min(p.left, p.total), total: p.total, startedAt: Number.isFinite(p.startedAt) ? p.startedAt : null }
 }
 
 function normalizeTimer(saved, settings) {
@@ -89,6 +99,7 @@ function normalizeTimer(saved, settings) {
     total,
     startedAt: Number.isFinite(saved.startedAt) ? saved.startedAt : null,
     cycle: Number.isFinite(saved.cycle) ? saved.cycle : 0,
+    parked: normalizeParked(saved.parked),
   }
 }
 
@@ -151,6 +162,7 @@ export function normalizeGame(saved) {
     outbox: arrayOr(saved.outbox, []),
     pokemonEpoch: Number(saved.pokemonEpoch) || 0,
     wipeEpoch: Number(saved.wipeEpoch) || 0,
+    achievements: sanitizePhases(saved.achievements),
   }
 }
 

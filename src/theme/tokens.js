@@ -131,6 +131,14 @@ export const habitats = {
     light: { accent: '#5E6678', accentInk: '#3E4556', soft: 'rgba(94, 102, 120, 0.12)', disc: '#E2E4EA', fx: ['#6B7388', '#9AA2B6', '#DADDE6'] },
     dark: { accent: '#8A93A8', accentInk: '#BFC5D4', soft: 'rgba(138, 147, 168, 0.14)', disc: '#1B1D24', fx: ['#8A93A8', '#5A6176', '#D2D7E3'] },
   },
+  fairy: {
+    light: { accent: '#C24A87', accentInk: '#8F2F60', soft: 'rgba(194, 74, 135, 0.10)', disc: '#F7DFEB', fx: ['#D9609F', '#EE9DC6', '#FFE8F5'] },
+    dark: { accent: '#F07AC8', accentInk: '#F8B8E3', soft: 'rgba(240, 122, 200, 0.14)', disc: '#2B1824', fx: ['#F07AC8', '#C2447E', '#FFD5EE'] },
+  },
+  steel: {
+    light: { accent: '#5C77A3', accentInk: '#3D5478', soft: 'rgba(92, 119, 163, 0.10)', disc: '#DEE7F2', fx: ['#7088B0', '#A9BCD4', '#ECF2FA'] },
+    dark: { accent: '#9AAFCB', accentInk: '#CBD8EA', soft: 'rgba(154, 175, 203, 0.14)', disc: '#1B212B', fx: ['#9AAFCB', '#5E7391', '#DCE6F2'] },
+  },
 }
 
 // Two-layer shadow: tight contact edge + soft ambient, single top-down light.

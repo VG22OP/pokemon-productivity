@@ -8,7 +8,7 @@ import { SectionLabel } from '../ui/SectionLabel'
 import { useIsTestMode } from '../../dev/testMode'
 import { devFinishTimerNow } from '../../store/game'
 import { toast } from '../../store/ui'
-import { enterTestMode, exitTestMode, giveXp, raiseToLevel, resetTestProgression, megaReport, TEST_LEVELS } from '../../dev/testActions'
+import { enterTestMode, exitTestMode, giveXp, raiseToLevel, resetTestProgression, megaReport, TEST_LEVELS, previewSessionEnd, previewBreakEnd, previewLeagueUp, previewAchievement } from '../../dev/testActions'
 
 // DEVELOPMENT / TESTING ONLY. Rendered by SettingsScreen under `__DEV__`, so it is not in a release build.
 // Every control goes through the real game store (dev/testActions.js); see dev/testMode.js for the safety rules.
@@ -25,6 +25,17 @@ export function TestingPanel() {
         <AppText role="caption" tone="ink3">
           Ends the running or paused session through the normal finish, with its full rewards. With test mode off, that progress is real and syncs to your account.
         </AppText>
+        <AppText role="caption" tone="ink3">
+          Previews: the real moments, shown without changing any progress.
+        </AppText>
+        <View style={styles.grid}>
+          <Button title="Session end" variant="secondary" onPress={() => previewSessionEnd()} containerStyle={styles.cell} />
+          <Button title="Break end" variant="secondary" onPress={previewBreakEnd} containerStyle={styles.cell} />
+          <Button title="Daily goal" variant="secondary" onPress={() => previewSessionEnd({ goal: true })} containerStyle={styles.cell} />
+          <Button title="League up" variant="secondary" onPress={previewLeagueUp} containerStyle={styles.cell} />
+          <Button title="Shiny frame" variant="secondary" onPress={() => previewAchievement('focus-legend')} containerStyle={styles.cell} />
+          <Button title="Purple frame" variant="secondary" onPress={() => previewAchievement('evolution-master')} containerStyle={styles.cell} />
+        </View>
         <View style={[styles.rule, { backgroundColor: c.line }]} />
         <AppText tone="ink2">
           {testing

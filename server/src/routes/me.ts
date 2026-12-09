@@ -4,6 +4,7 @@ import { db } from '../db/client'
 import { profiles } from '../db/schema'
 import { requireUser, type AuthVars } from '../auth'
 import { parseTrainingUntil } from '../presenceRules'
+import { parseFrame } from '../profileRules'
 
 export const USERNAME = /^[a-zA-Z0-9_]{3,16}$/
 
@@ -32,7 +33,14 @@ me.get('/', async (c) => {
 // Create or update the caller's profile. Username is required the first time.
 me.put('/', async (c) => {
   const userId = c.get('userId')!
-  const body = await c.req.json<{ username?: string; partnerSpecies?: number; partnerName?: string; partnerLevel?: number; avatarSpecies?: number | null }>()
+  const body = await c.req.json<{
+    username?: string
+    partnerSpecies?: number
+    partnerName?: string
+    partnerLevel?: number
+    avatarSpecies?: number | null
+    frame?: string | null
+  }>()
   const partner = {
     partnerSpecies: Number.isInteger(body.partnerSpecies) ? body.partnerSpecies : undefined,
     partnerName: typeof body.partnerName === 'string' ? body.partnerName.slice(0, 32) : undefined,
@@ -40,6 +48,8 @@ me.put('/', async (c) => {
     // undefined: leave as is · null: back to the partner · a species id (a Pokédex number or a Mega form id)
     avatarSpecies:
       body.avatarSpecies === null ? null : Number.isInteger(body.avatarSpecies) && body.avatarSpecies! > 0 && body.avatarSpecies! < 20000 ? body.avatarSpecies : undefined,
+    // undefined: leave as is · null: back to the classic frame · a frame id. See profileRules.ts.
+    frame: parseFrame(body.frame),
   }
   if (body.username !== undefined && !USERNAME.test(body.username)) {
     return c.json({ error: 'invalid_username', message: 'Use 3–16 letters, numbers or underscores.' }, 400)
