@@ -64,3 +64,16 @@ export const friendships = pgTable(
     check('friendships_not_self_check', sql`${t.requesterId} <> ${t.addresseeId}`),
   ],
 )
+
+// The trainer's timer as it is right now, shared by all their devices (phone, web). One row per trainer.
+// `state` is the timer record (mode, running, endsAt, left, total, startedAt, cycle, parked) with times in server
+// milliseconds; it is checked by liveRules.ts before it is stored. `deviceId` is the device whose action wrote it,
+// which owns the session (it alone awards the EXP when it ends). `seq` grows by one on every write, so a device can
+// ask "anything newer than what I have?" cheaply.
+export const liveSessions = pgTable('live_sessions', {
+  userId: text('user_id').primaryKey(),
+  state: jsonb('state').notNull(),
+  deviceId: text('device_id').notNull(),
+  seq: integer('seq').notNull().default(1),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+})

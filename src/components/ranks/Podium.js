@@ -8,6 +8,9 @@ import { Avatar, avatarOf, frameOf } from '../ui/Avatar'
 import { LeagueBadge } from '../ui/LeagueBadge'
 import { PressableScale } from '../ui/PressableScale'
 import { Sparkles } from '../ui/Sparkles'
+import { liveSuffix } from '../../logic/friendLive'
+import { serverNow } from '../../store/live'
+import { FriendLiveBadge } from './FriendLiveBadge'
 
 // Top three on blocks of different heights (2nd · 1st · 3rd). Blocks rise on staggered springs, then each
 // trainer drops onto its block; first place gets a sparkle burst. Each one shows who they are at a glance —
@@ -15,7 +18,7 @@ import { Sparkles } from '../ui/Sparkles'
 const ORDER = [1, 0, 2]
 const BLOCK = [96, 64, 44]
 
-function Step({ entry, place, index, onOpen }) {
+function Step({ entry, place, index, onOpen, live }) {
   const { c, h } = useTheme()
   const rise = useRef(new Animated.Value(0)).current
   const drop = useRef(new Animated.Value(0)).current
@@ -32,7 +35,7 @@ function Step({ entry, place, index, onOpen }) {
   return (
     <PressableScale
       onPress={() => onOpen?.(entry)}
-      label={`Rank ${place + 1}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}. Show trainer`}
+      label={`Rank ${place + 1}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}${liveSuffix(live, serverNow(), entry.partnerName)}. Show trainer`}
       scaleTo={0.97}
       containerStyle={{ flex: 1 }}
     >
@@ -49,6 +52,11 @@ function Step({ entry, place, index, onOpen }) {
             <AppText role="caption" tone="ink3" fit>
               {entry.partnerName} · Lv{entry.partnerLevel}
             </AppText>
+          ) : null}
+          {live ? (
+            <View style={{ alignSelf: 'center' }}>
+              <FriendLiveBadge live={live} partnerSpecies={entry.partnerSpecies} />
+            </View>
           ) : null}
           <AppText role="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>
             {formatMinutes(entry.minutes)}
@@ -79,10 +87,11 @@ function Step({ entry, place, index, onOpen }) {
   )
 }
 
-export function Podium({ top, onOpen }) {
+// liveOf(entry): a friend's session right now (logic/friendLive.js), or null.
+export function Podium({ top, onOpen, liveOf }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-      {ORDER.map((place, i) => (top[place] ? <Step key={place} entry={top[place]} place={place} index={i} onOpen={onOpen} /> : <View key={place} style={{ flex: 1 }} />))}
+      {ORDER.map((place, i) => (top[place] ? <Step key={place} entry={top[place]} place={place} index={i} onOpen={onOpen} live={liveOf?.(top[place]) ?? null} /> : <View key={place} style={{ flex: 1 }} />))}
     </View>
   )
 }

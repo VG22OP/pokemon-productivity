@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Switch, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGameState, setSound, setNotify, setDailyGoal, setAutoBreak, setLongBreakEvery, setAlarm, setAlarmOption, resetAll } from '../store/game'
@@ -7,6 +7,10 @@ import { GOAL_MIN, GOAL_MAX, LONG_BREAK_EVERY } from '../data/pokemon'
 import { closeSettings } from '../store/ui'
 import { previewAlarm } from '../services/alarm'
 import { ALARM_VOLUMES, ALARM_RING_SECONDS, ALARM_TONES, formatRing } from '../logic/alarmSettings'
+import { PET_SCALES } from '../logic/pet'
+import { setPetScale } from '../services/petSize'
+import { inDesktopShell } from '../services/desktopShell'
+import { usePetScale } from '../hooks/usePetScale'
 import { useTheme } from '../theme/ThemeContext'
 import { feedback } from '../services/feedback'
 import { AppText } from '../components/ui/AppText'
@@ -164,6 +168,26 @@ function AlarmOptions({ settings }) {
   )
 }
 
+// The partner taken out of its Poké Ball (components/pet): how big it is. Web and the desktop app only, where
+// it roams. Kept on this screen (services/petSize.js); the pet resizes as you press.
+function PetSettings() {
+  const scale = usePetScale()
+  const at = PET_SCALES.indexOf(scale)
+  return (
+    <View style={{ gap: 12 }}>
+      <SectionLabel>{inDesktopShell() ? 'Desktop pet' : 'Roaming pet'}</SectionLabel>
+      <Card>
+        <Row
+          icon="resize-outline"
+          title="Size"
+          detail="Your partner when it’s out of its Poké Ball · on this screen"
+          right={<Stepper value={at} min={0} max={PET_SCALES.length - 1} format={(i) => `${Math.round(PET_SCALES[i] * 100)}%`} onChange={(i) => setPetScale(PET_SCALES[i])} label="pet size" />}
+        />
+      </Card>
+    </View>
+  )
+}
+
 // Development builds only: required inside the guard so Metro drops the module from release bundles.
 const TestingPanel = __DEV__ ? require('../components/dev/TestingPanel').TestingPanel : null
 
@@ -241,6 +265,8 @@ export function SettingsScreen() {
             />
           </Card>
         </View>
+
+        {Platform.OS === 'web' && <PetSettings />}
 
         <View style={{ gap: 12 }}>
           <SectionLabel>Data</SectionLabel>

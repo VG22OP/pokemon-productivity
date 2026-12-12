@@ -7,6 +7,7 @@ import { useGame, setMode, startTimer, nextBreakMode } from '../../store/game'
 import { useAccount } from '../../store/account'
 import { usePokemon } from '../../hooks/usePokemon'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useLayout } from '../../hooks/useLayout'
 import { silenceEnding, dismissEnding } from '../../services/sessionEnd'
 import { feedback } from '../../services/feedback'
 import { species } from '../../data/pokemon'
@@ -16,11 +17,11 @@ import { formatClock } from '../focus/TimerDisplay'
 import { AppText } from '../ui/AppText'
 import { Button } from '../ui/Button'
 import { Fireworks } from '../ui/Fireworks'
-import { StageArena } from './StageArena'
+import { StageArena, ARENA_SHOW_MS } from './StageArena'
 import { GoalAct } from './GoalAct'
 import { TapHint } from './TapHint'
 
-const GOAL_ACT_AT = 2900 // once the attack (650 ms + 2.1 s) has played out
+const GOAL_ACT_AT = ARENA_SHOW_MS + 150 // once the attack and the victory dance have played out
 const TEXT = {
   focus: { kicker: 'Session complete', title: 'Focus complete' },
   short: { kicker: 'Break over', title: 'Break is over', caption: 'Ready for the next round?' },
@@ -49,13 +50,16 @@ function Chip({ text, strong }) {
 
 function StageBody({ ending, shown, avatarId, frame, username }) {
   const insets = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
+  const { height } = useWindowDimensions()
+  // the whole window is the tap target; the content keeps the app's column width on wide screens
+  const { contentWidth: width } = useLayout()
   const { c, h } = useTheme()
   const reduced = useReducedMotion()
   const ringing = useUi((s) => !!s.alarm)
   const music = useUi((s) => s.music)
   const timer = useGame((s) => s.timer)
   const [act, setAct] = useState('battle')
+  const [arenaGone, setArenaGone] = useState(false)
   const enter = useRef(new Animated.Value(0)).current
   const leave = useRef(new Animated.Value(1)).current
   const handover = useRef(new Animated.Value(0)).current
@@ -66,7 +70,8 @@ function StageBody({ ending, shown, avatarId, frame, username }) {
     if (!ending.goal) return
     const t = setTimeout(() => {
       setAct('goal')
-      Animated.timing(handover, { toValue: 1, duration: 300, easing: motion.ease.inOut, useNativeDriver: true }).start()
+      // the arena dances on a loop: once it has faded out, take it away so the loop stops
+      Animated.timing(handover, { toValue: 1, duration: 300, easing: motion.ease.inOut, useNativeDriver: true }).start(({ finished }) => finished && setArenaGone(true))
     }, GOAL_ACT_AT)
     return () => clearTimeout(t)
   }, [enter, handover, ending.goal])
@@ -108,11 +113,12 @@ function StageBody({ ending, shown, avatarId, frame, username }) {
     >
       <Pressable
         onPress={close}
-        style={[StyleSheet.absoluteFill, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}
+        style={[StyleSheet.absoluteFill, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20, alignItems: 'center' }]}
         accessibilityRole="button"
         accessibilityLabel={`${text.title}. ${caption}. ${hint}.`}
       >
         {act === 'goal' && !reduced && <Fireworks accent={h.accent} />}
+        <View style={{ flex: 1, width }}>
         <View style={{ alignItems: 'center', gap: 10, paddingHorizontal: 20 }}>
           <Rise delay={80} duration={220}>
             <View style={[styles.kicker, { borderColor: h.accent }]}>
@@ -132,9 +138,9 @@ function StageBody({ ending, shown, avatarId, frame, username }) {
         </View>
 
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <Animated.View style={{ opacity: handover.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+          <Animated.View style={{ height: arenaH, opacity: handover.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
             {/* stays mounted through the hand-over so it fades out rather than vanishing */}
-            <StageArena line={shown.line} stage={shown.stage} width={width} height={arenaH} reduced={reduced} />
+            {!arenaGone && <StageArena line={shown.line} stage={shown.stage} width={width} height={arenaH} reduced={reduced} />}
           </Animated.View>
           {act === 'goal' && (
             <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', opacity: handover }]}>
@@ -186,6 +192,7 @@ function StageBody({ ending, shown, avatarId, frame, username }) {
           <Rise delay={1300} duration={300}>
             <TapHint text={hint} icon={ringing ? 'alarm' : music ? 'musical-notes' : 'hand-left-outline'} shaking={ringing} reduced={reduced} />
           </Rise>
+        </View>
         </View>
       </Pressable>
     </Animated.View>

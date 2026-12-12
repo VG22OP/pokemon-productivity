@@ -39,11 +39,16 @@ export const api = {
 
   // friends — other trainers are always addressed by username
   friends: () => request('/friends'),
+  friendsLive: () => request('/friends/live'), // { now, friends: [{ username, mode, running, endsAt }] } (logic/friendLive.js)
   requestFriend: (username) => request('/friends/requests', { method: 'POST', body: { username } }),
   acceptFriend: (username) => request(`/friends/requests/${encodeURIComponent(username)}/accept`, { method: 'POST' }),
   removeFriend: (username) => request(`/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
   invite: () => request('/friends/invite'),
   connect: (invite) => request('/friends/connect', { method: 'POST', body: invite }),
+
+  // the live timer shared by this trainer's devices (store/live.js)
+  getLive: (since) => request(`/live${since ? `?since=${since}` : ''}`),
+  putLive: (state, deviceId) => request('/live', { method: 'PUT', body: { state, deviceId } }),
 
   // cloud save
   getSave: () => request('/save'),

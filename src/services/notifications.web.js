@@ -1,0 +1,79 @@
+import { useGame, checkTimer } from '../store/game'
+import { alertPlan, wakeDelay } from '../logic/alerts'
+
+// "Your session is done" on the web: the browser version of services/notifications.js, with the same exports.
+//
+// A browser has no scheduled notifications, and a hidden tab runs repeating timers only about once a minute
+// (Chrome's intensive throttling), so the session could end a minute late and complete silently as stale.
+// Instead, whenever the timer changes this file sets ONE single-shot timer for the session's exact end
+// (single-shot timers are not slowed that far). When it fires it:
+//   1. shows a system notification if the tab is hidden and the plan (logic/alerts.js alertPlan) says to alert;
+//   2. finishes the session straight away (store/game.js checkTimer), so the in-app alarm rings on time.
+// While the tab is on screen the Session-End Stage and the in-app alarm are the alert, as on the phone.
+//
+// Limits: nothing rings once the tab is closed, and the browser decides whether the notification makes a sound.
+// Safari on iOS only offers notifications to a site added to the home screen; there the in-app alarm still rings.
+
+const TAG = 'pokefocus-timer'
+const supported = typeof window !== 'undefined' && 'Notification' in window
+
+let wake = null // the single-shot timer for the session's end
+let plan = null // what to show when it fires: alertPlan's 'schedule' result, or null for no notification
+let shown = null // the notification on screen, closed once the trainer is back in the tab
+
+const permissionState = () => (!supported ? 'denied' : Notification.permission === 'granted' ? 'granted' : Notification.permission === 'denied' ? 'denied' : 'unknown')
+export const notificationPermission = permissionState
+
+// Asked only right after the trainer pressed start, so the browser sees it as part of that click.
+function askPermission() {
+  if (!supported || Notification.permission !== 'default') return
+  Notification.requestPermission().catch((error) => console.warn('PokeFocus: notification permission request failed', error))
+}
+
+function closeShown() {
+  shown?.close()
+  shown = null
+}
+
+function show({ title, body, alarm }) {
+  if (!supported || Notification.permission !== 'granted' || !document.hidden) return
+  try {
+    closeShown()
+    // an alarm stays until the trainer deals with it; a plain alert may fade like any other
+    shown = new Notification(title, { body, tag: TAG, requireInteraction: alarm, icon: '/favicon.ico' })
+    shown.onclick = () => {
+      window.focus()
+      closeShown()
+    }
+  } catch (error) {
+    console.warn('PokeFocus: could not show the notification', error)
+  }
+}
+
+function fire() {
+  wake = null
+  if (plan) show(plan) // before finishing: finishing resets the timer, which clears the plan
+  checkTimer()
+}
+
+// Make the wake and the planned notification match the timer. `fresh`: the trainer just pressed start.
+function reconcile(state, fresh) {
+  clearTimeout(wake)
+  wake = null
+  const next = alertPlan(state, null)
+  plan = next.action === 'schedule' ? next : null
+  if (plan && fresh) askPermission()
+  const delay = wakeDelay(state.timer)
+  if (delay !== null) wake = setTimeout(fire, delay)
+}
+
+// Call once at startup, after the game has loaded from disk.
+export function initNotifications() {
+  reconcile(useGame.getState(), false) // a timer that was running when the tab was closed
+  useGame.subscribe((s, prev) => {
+    if (s.timer === prev.timer && s.settings === prev.settings) return
+    reconcile(s, s.timer.running && !prev.timer.running)
+  })
+  // back in the tab: the notification has done its job
+  document.addEventListener('visibilitychange', () => !document.hidden && closeShown())
+}

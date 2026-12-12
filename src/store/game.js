@@ -10,7 +10,8 @@ import {
 import { dayKey, DAY_MS } from '../data/time'
 import { streakFrom, minutesInWeek } from '../data/analytics'
 import { leagueUp } from '../data/leagues'
-import { initialGame, normalizeGame, totalMsFor } from '../logic/save'
+import { initialGame, normalizeGame, totalMsFor, LOG_CAP } from '../logic/save'
+import { remoteExpired } from '../logic/live'
 import { switchMode } from '../logic/timer'
 import { frameUnlocked } from '../logic/achievements'
 import { goalFor, advance, switchPartner, newStartersLeft, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
@@ -25,7 +26,6 @@ import { setSoundEnabled } from '../services/audio'
 
 const KEY = 'pokefocus:v1'
 const VERSION = 5
-const LOG_CAP = 3000 // activity entries kept on device for analytics
 
 // Focus-completion timeline (ms after the timer ends). The session, its EXP and the daily count are
 // recorded at t=0 and never depend on these: they only decide when the screen shows each beat.
@@ -289,6 +289,27 @@ export const timerTotal = (t) => t.total ?? totalMsFor(t.mode, get().settings)
 // A fresh record for `mode`. A focus session parked during a break (logic/timer.js) rides along untouched.
 const idle = (mode) => ({ mode, running: false, endsAt: 0, left: totalFor(mode), total: totalFor(mode), startedAt: null, cycle: get().timer.cycle ?? 0, parked: get().timer.parked ?? null })
 
+// ---- sharing the timer with the trainer's other devices (store/live.js) ----
+// A press on this device (or this device finishing its own session) makes it the session's owner, and the other
+// devices hear about it. Listeners are registered by store/live.js, which this store must not import.
+const timerListeners = new Set()
+export const onTimerAction = (fn) => {
+  timerListeners.add(fn)
+  return () => timerListeners.delete(fn)
+}
+function acted() {
+  if (get().timer.remote) set({ timer: { ...get().timer, remote: false } })
+  timerListeners.forEach((fn) => fn())
+}
+// Another device acted: take its timer as it is. Not an action of this device, so nothing is sent back.
+export const applyRemoteTimer = (timer) => set({ timer })
+// Whether this device may finish a session whose time is up. store/live.js closes it briefly after launch or
+// returning to the foreground, until it has checked that no other device changed the session meanwhile.
+let finishGate = () => true
+export const setFinishGate = (fn) => {
+  finishGate = fn
+}
+
 export function startTimer() {
   const t = get().timer
   if (t.running) return // a second tap must not move the end time
@@ -296,12 +317,14 @@ export function startTimer() {
   const total = timerTotal(t)
   // startedAt is the first press of this session (kept across pauses); the server uses it to check the minutes could have elapsed
   set({ timer: { ...t, total, running: true, endsAt: now + t.left, startedAt: t.startedAt ?? now - (total - t.left) } })
+  acted()
 }
 
 export function pauseTimer() {
   const t = get().timer
   if (!t.running) return
   set({ timer: { ...t, running: false, left: Math.max(0, t.endsAt - Date.now()) } })
+  acted()
 }
 
 // Resetting a focus session that had started counts as giving up (used for completion rate).
@@ -310,13 +333,16 @@ export function resetTimer() {
   const left = t.running ? t.endsAt - Date.now() : t.left
   if (t.mode === 'focus' && left < timerTotal(t) - 60000) logEvent('quit')
   set({ timer: idle(t.mode) })
+  acted()
 }
 
 // Switching modes never throws away a paused focus session: taking a break parks it and coming back to focus
 // resumes it (logic/timer.js switchMode). A running timer can't switch.
 export function setMode(mode) {
   const next = switchMode(get().timer, mode, totalFor)
-  if (next !== get().timer) set({ timer: next })
+  if (next === get().timer) return
+  set({ timer: next })
+  acted()
 }
 
 // A fresh (unstarted) focus timer follows the chosen length; one that is paused mid-session keeps it.
@@ -339,6 +365,7 @@ function finishTimer() {
   const stale = completionIsStale(endsAt, get().settings)
   // First thing: stop the clock. A second call (another tick, or the app reopening) then finds nothing to finish.
   set({ timer: idle(mode) })
+  acted() // the other devices see the session end (sent once this function's synchronous changes are done)
   if (mode !== 'focus') {
     if (mode === 'long') set({ timer: { ...get().timer, cycle: 0 } }) // a long break ends the cycle
     flushWrite()
@@ -432,9 +459,20 @@ export function devFinishTimerNow() {
   return true
 }
 
-function checkTimer() {
+// Finishes the session if its time is up. Runs on an interval, on foreground, and (web) from the single-shot wake in
+// services/notifications.web.js, because a hidden tab runs the interval only about once a minute.
+export function checkTimer() {
   const t = get().timer
-  if (t.running && Date.now() >= t.endsAt) finishTimer()
+  if (!t.running) return
+  if (t.remote) {
+    // another device owns this session and awards it; if it has gone quiet past the end, just clear it here
+    if (remoteExpired(t, Date.now())) {
+      set({ timer: idle(t.mode) })
+      toast(t.mode === 'focus' ? 'Session finished on your other device' : 'Break over')
+    }
+    return
+  }
+  if (Date.now() >= t.endsAt && finishGate()) finishTimer()
 }
 
 setInterval(checkTimer, 500)

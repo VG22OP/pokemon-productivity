@@ -7,6 +7,7 @@ import { leagueFor } from '../../data/leagues'
 import { frameById, TIERS } from '../../data/frames'
 import { useTheme } from '../../theme/ThemeContext'
 import { motion, radius } from '../../theme/tokens'
+import { COLUMN_MAX } from '../../logic/layout'
 import { AppText } from '../ui/AppText'
 import { Avatar, avatarOf, frameOf } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -136,7 +137,8 @@ export function TrainerSheet() {
 
 const styles = StyleSheet.create({
   root: { zIndex: 70, elevation: 70, justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingTop: 10, gap: 16 },
+  // on wide screens the sheet keeps the app's column width, centred (logic/layout.js)
+  sheet: { width: '100%', maxWidth: COLUMN_MAX, alignSelf: 'center', borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingTop: 10, gap: 16 },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginBottom: 4 },
   rank: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   panel: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 18 },

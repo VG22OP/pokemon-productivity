@@ -7,7 +7,7 @@ import { DialogueBox } from './DialogueBox'
 import { KINDS } from './attackKinds'
 import { Ring } from './attackParts'
 
-const TOTAL_MS = 2100
+export const ATTACK_MS = 2100 // the whole effect, start to onDone
 const BOOST = 1.4
 
 // Played when a focus session completes. The move comes from data/moves.js (the same table that
@@ -29,7 +29,7 @@ export function AttackEffect({ line, stage, origin, dir = 1, reach, groundDy, lu
       Animated.timing(text, { toValue: 0, duration: 150, easing: motion.ease.in, delay: 1500, useNativeDriver: true }),
     ])
     label.start()
-    const end = setTimeout(onDone, TOTAL_MS)
+    const end = setTimeout(onDone, ATTACK_MS)
     return () => {
       label.stop()
       clearTimeout(end)

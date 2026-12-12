@@ -26,11 +26,17 @@ const sameCfg = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k])
 //   keep     — an alert for exactly this end time, ringing exactly as the settings say now, is already set
 //   schedule — set (or replace with) an alert for timer.endsAt
 export function alertPlan({ timer, settings }, scheduled, now = Date.now()) {
-  if (!timer.running || (!settings.notify && settings.alarm === false) || timer.endsAt <= now + 1000) return { action: 'cancel' }
+  // a session mirrored from another device rings there, not here
+  if (!timer.running || timer.remote || (!settings.notify && settings.alarm === false) || timer.endsAt <= now + 1000) return { action: 'cancel' }
   const cfg = alertCfg(settings)
   if (scheduled?.endsAt === timer.endsAt && sameCfg(scheduled, cfg)) return { action: 'keep' }
   return { action: 'schedule', endsAt: timer.endsAt, ...cfg, ...alertMessage(timer) }
 }
+
+// Web: how long until this device should wake exactly at the session's end, or null for no wake (nothing running,
+// or another device owns the session). A hidden browser tab slows repeating timers to once a minute, so the web
+// alerts service sets one single-shot timer for the end instead (services/notifications.web.js).
+export const wakeDelay = (timer, now = Date.now()) => (timer?.running && !timer.remote ? Math.max(0, timer.endsAt - now) : null)
 
 // A session that ended while the app was not on screen is old news by the time the app opens again:
 // the background alert was the alarm, and it rang for its whole length. Finishing it is bookkeeping

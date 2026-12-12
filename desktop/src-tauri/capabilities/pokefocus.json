@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pokefocus",
+  "description": "PokeFocus's own pages (served by the shell's local server, src/server.rs) may call the shell's commands and hear when the pet goes in or out. Nothing else is allowed.",
+  "windows": ["app", "pet"],
+  "remote": {
+    "urls": ["http://127.0.0.1:47813/*", "http://localhost:47813/*"]
+  },
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-pet-out",
+    "allow-set-pet-out",
+    "allow-get-pet-scale",
+    "allow-set-pet-scale",
+    "allow-pet-returned",
+    "allow-set-pet-rect",
+    "allow-set-interactive",
+    "allow-report-status"
+  ]
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeGame, adoptFromCloud, initialGame, progressScore, SYNC_KEYS, totalMsFor } from '../src/logic/save.js'
+import { normalizeGame, adoptFromCloud, initialGame, progressScore, mergeConflict, SYNC_KEYS, totalMsFor } from '../src/logic/save.js'
 import { stageFor, getLine, levelFor } from '../src/data/pokemon.js'
 import { mergeSave } from '../server/src/saveRules.ts'
 
@@ -280,4 +280,24 @@ test('achievements, the equipped frame and a parked focus session: additive, cle
   assert.equal(normalizeGame({ settings: { frame: 'classic' } }).settings.frame, null)
   assert.equal(normalizeGame({ timer: { mode: 'short', parked: { left: -1, total: 10 } } }).timer.parked, null, 'a broken parked session is dropped')
   assert.equal(adoptFromCloud({ achievements: { collector: 1 } }).achievements.collector, 1)
+})
+
+test('two devices that both played: nothing either earned is lost', () => {
+  const phone = { partner: { region: 'kanto', index: 0, xp: 500 }, dex: { 1: true }, log: [{ t: 1, kind: 'focus', minutes: 25 }], roster: { 'kanto-3': 100 }, tasks: [{ id: 'a', title: 'x', done: true, rewarded: false }], streak: { current: 2, best: 2, last: '2026-12-09' } }
+  const web = { partner: { region: 'kanto', index: 0, xp: 800 }, dex: { 2: true }, log: [{ t: 1, kind: 'focus', minutes: 25 }, { t: 2, kind: 'task' }], roster: { 'kanto-3': 300 }, tasks: [], streak: { current: 3, best: 3, last: '2026-12-10' } }
+  const m = mergeConflict(phone, web)
+  assert.equal(m.partner.xp, 800)
+  assert.deepEqual(Object.keys(m.dex).sort(), ['1', '2'])
+  assert.equal(m.log.length, 2) // the shared event is counted once
+  assert.equal(m.roster['kanto-3'], 300)
+  assert.equal(m.tasks.length, 1) // this device's hand-edited list stands
+  assert.equal(m.streak.last, '2026-12-10')
+})
+
+test('merging is repeatable', () => {
+  const a = { partner: { region: 'kanto', index: 0, xp: 5 }, dex: { 1: true }, log: [{ t: 1, kind: 'focus' }] }
+  const b = { partner: { region: 'kanto', index: 0, xp: 9 }, dex: { 2: true }, log: [{ t: 2, kind: 'focus' }] }
+  const once = mergeConflict(a, b)
+  assert.deepEqual(mergeConflict(once, b), once)
+  assert.deepEqual(mergeConflict(once, a), once)
 })

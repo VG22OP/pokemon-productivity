@@ -24,6 +24,7 @@ import { Habitat } from '../components/pokemon/Habitat'
 import { TimerDisplay, formatClock } from '../components/focus/TimerDisplay'
 import { DailyQuest } from '../components/focus/DailyQuest'
 import { TimerControl } from '../components/focus/TimerControl'
+import { PokeballButton } from '../components/focus/PokeballButton'
 
 // The mode tabs. A focus session parked while a break runs (logic/timer.js) shows its time on the Focus
 // tab, so it is plain that nothing was lost and where to go to pick it up again.
@@ -32,7 +33,7 @@ const modeOptions = (parked) =>
 
 const today = () => shortDate(Date.now()).toUpperCase() // IST, like the rest of the day logic
 
-function HabitatHeader({ top, streakDays, dexId, companionName }) {
+function HabitatHeader({ top, streakDays, dexId, companionName, partnerName }) {
   const { c, h } = useTheme()
   return (
     <View style={[styles.header, { top: top + 8 }]}>
@@ -57,6 +58,7 @@ function HabitatHeader({ top, streakDays, dexId, companionName }) {
         )}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <PokeballButton name={partnerName} />
         <View style={[styles.pill, { backgroundColor: c.surface }]} accessibilityLabel={`${streakDays} day streak`}>
           <Ionicons name="flame" size={15} color={streakDays ? h.accent : c.ink3} />
           <AppText role="label" tone={streakDays ? 'ink' : 'ink3'}>
@@ -127,7 +129,7 @@ export function FocusScreen() {
               activity={activity}
               session={fresh ? null : { remaining, total, label: formatClock(remaining) }}
             >
-              <HabitatHeader top={insets.top} streakDays={streakDays} dexId={shown.line.ids[shown.stage]} companionName={buddy?.name} />
+              <HabitatHeader top={insets.top} streakDays={streakDays} dexId={shown.line.ids[shown.stage]} companionName={buddy?.name} partnerName={name} />
             </Habitat>
           </ThemeProvider>
         )}

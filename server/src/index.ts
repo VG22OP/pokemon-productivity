@@ -7,6 +7,7 @@ import sessions from './routes/sessions'
 import leaderboard from './routes/leaderboard'
 import friends from './routes/friends'
 import save from './routes/save'
+import live from './routes/live'
 
 // PokeFocus API (Neon Function). Every write is scoped to the verified JWT `sub`;
 // a client-supplied user id is never trusted, and other trainers are addressed by username.
@@ -24,6 +25,7 @@ app.route('/sessions', sessions)
 app.route('/leaderboard', leaderboard)
 app.route('/friends', friends)
 app.route('/save', save)
+app.route('/live', live)
 
 app.onError((error, c) => {
   console.error('[api]', error)

@@ -1,10 +1,11 @@
 import { Hono } from 'hono'
-import { and, eq, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import { db } from '../db/client'
-import { friendships, profiles } from '../db/schema'
+import { friendships, liveSessions, profiles } from '../db/schema'
 import { requireUser, type AuthVars } from '../auth'
 import { createInvite, verifyInvite } from '../invite'
 import { isTraining } from '../presenceRules'
+import { friendLive } from '../liveRules'
 
 // Friends are addressed by trainer name; user ids never leave the server.
 const MAX_FRIENDS = 100
@@ -54,6 +55,25 @@ friends.get('/', async (c) => {
   const outgoing = rows.filter((r) => r.f.status === 'pending' && r.f.requesterId === me).map((r) => ({ ...card(r.p), sentAt: r.f.createdAt }))
   const byName = (a: { username: string }, b: { username: string }) => a.username.localeCompare(b.username)
   return c.json({ friends: accepted.sort(byName), incoming, outgoing })
+})
+
+// GET /friends/live — which friends are in a session right now: { now, friends: [{ username, mode, running, endsAt }] }.
+// Accepted friends only, and only the minimal projection from friendLive(); everyone else is left out. `endsAt` is
+// in server ms; `now` is the server clock so the app can count down correctly whatever its own clock says.
+friends.get('/live', async (c) => {
+  const ids = await friendIds(c.get('userId')!)
+  const now = Date.now()
+  if (!ids.length) return c.json({ now, friends: [] })
+  const rows = await db
+    .select({ username: profiles.username, trainingUntil: profiles.trainingUntil, state: liveSessions.state })
+    .from(profiles)
+    .leftJoin(liveSessions, eq(liveSessions.userId, profiles.userId))
+    .where(inArray(profiles.userId, ids))
+  const live = rows.flatMap((r) => {
+    const status = friendLive(r.state, r.trainingUntil, now)
+    return status ? [{ username: r.username, ...status }] : []
+  })
+  return c.json({ now, friends: live })
 })
 
 // Send a request. If they already asked you, this accepts it instead.

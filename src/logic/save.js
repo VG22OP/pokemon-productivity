@@ -12,6 +12,8 @@ import { sanitizePhases } from './achievements.js'
 import { isFrameId } from '../data/frames.js'
 import { MODES, MODE_LIMITS, FOCUS_DEFAULT, DAILY_GOAL, XP_PER_LEVEL, getLine, species, stageFor, levelFor, clampModeMinutes, clampDailyGoal, clampLongBreakEvery } from '../data/pokemon.js'
 
+export const LOG_CAP = 3000 // activity entries kept for analytics (on the device and in a merged save)
+
 export const initialGame = () => ({
   partner: null, // { region, index, xp }
   companion: null, // species id of an unlocked Pokémon shown on the home screen instead of the partner (EXP still goes to the partner)
@@ -22,7 +24,7 @@ export const initialGame = () => ({
   streak: { current: 0, best: 0, last: null },
   daily: { day: null, sessions: 0, claimed: false },
   settings: { sound: true, notify: true, focusMinutes: FOCUS_DEFAULT, breakMinutes: 5, longBreakMinutes: 15, dailyGoal: DAILY_GOAL, avatar: null, frame: null, autoBreak: false, longBreakEvery: 4, ...ALARM_DEFAULTS },
-  timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0, parked: null },
+  timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0, parked: null, remote: false },
   log: [], // { t, kind: 'focus' | 'quit' | 'task', minutes? } — source for the profile analytics
   outbox: [], // finished focus sessions waiting to be uploaded to the leaderboard
   pokemonEpoch: 0, // bumped by a deliberate server-side reset of Pokémon progress (see pokemonResetFrom)
@@ -100,6 +102,7 @@ function normalizeTimer(saved, settings) {
     startedAt: Number.isFinite(saved.startedAt) ? saved.startedAt : null,
     cycle: Number.isFinite(saved.cycle) ? saved.cycle : 0,
     parked: normalizeParked(saved.parked),
+    remote: !!saved.remote, // mirrored from another device, which owns it (logic/live.js)
   }
 }
 
@@ -180,3 +183,40 @@ export const progressScore = (d) =>
   (d?.mastered?.length ?? 0) * 1000 +
   Object.keys(d?.dex ?? {}).length * 20 +
   (d?.log?.length ?? 0) * 0.1
+
+// Two devices changed the game since they last agreed (same Pokémon/wipe epoch). Instead of letting the one with
+// more progress overwrite the other, combine them so nothing either device earned is lost:
+//  - things that only grow are united: Pokédex, mastered lines, history (log entries are the same event when
+//    they share time and kind), and each set-aside line keeps its higher EXP;
+//  - the partner with more EXP is kept when both are on the same line, otherwise this device's choice stands;
+//  - streak and daily take the later day; everything the trainer edits by hand (tasks, settings, companion,
+//    achievements) keeps this device's version, because this is the device that just acted.
+// Pure and idempotent: merging the result with either input again changes nothing more.
+const logKey = (e) => `${e?.t}:${e?.kind}`
+const sameLine = (a, b) => !!a && !!b && a.region === b.region && a.index === b.index
+
+export function mergeConflict(local, server) {
+  const l = adoptFromCloud(local)
+  const s = adoptFromCloud(server)
+  const seen = new Set()
+  const log = [...l.log, ...s.log]
+    .filter((e) => !seen.has(logKey(e)) && seen.add(logKey(e)))
+    .sort((a, b) => (a.t ?? 0) - (b.t ?? 0))
+    .slice(-LOG_CAP)
+  const roster = { ...s.roster }
+  for (const [k, xp] of Object.entries(l.roster)) roster[k] = Math.max(Number(xp) || 0, Number(roster[k]) || 0)
+  const partner = sameLine(l.partner, s.partner) && (s.partner.xp ?? 0) > (l.partner.xp ?? 0) ? s.partner : l.partner
+  const later = (a, b, key) => ((a?.[key] ?? '') >= (b?.[key] ?? '') ? a : b)
+  return {
+    ...l,
+    partner,
+    mastered: [...new Set([...l.mastered, ...s.mastered])],
+    roster,
+    dex: { ...s.dex, ...l.dex },
+    log,
+    streak: later(l.streak, s.streak, 'last'),
+    daily: later(l.daily, s.daily, 'day'),
+    pokemonEpoch: l.pokemonEpoch,
+    wipeEpoch: l.wipeEpoch,
+  }
+}

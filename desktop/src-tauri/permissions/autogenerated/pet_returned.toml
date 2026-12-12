@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pet-returned"
+description = "Enables the pet_returned command without any pre-configured scope."
+commands.allow = ["pet_returned"]
+
+[[permission]]
+identifier = "deny-pet-returned"
+description = "Denies the pet_returned command without any pre-configured scope."
+commands.deny = ["pet_returned"]

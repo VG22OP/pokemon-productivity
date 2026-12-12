@@ -47,14 +47,15 @@ function Toast({ toast }) {
   )
 }
 
-export function ToastHost() {
+// aboveTabBar: the bottom tab bar is showing (phone and tablet layouts), so toasts sit just above it
+export function ToastHost({ aboveTabBar = true }) {
   const insets = useSafeAreaInsets()
   const toasts = useUi((u) => u.toasts)
   return (
-    // sits just above the tab bar; newest toast is nearest the thumb
+    // newest toast is nearest the thumb
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', bottom: insets.bottom + TAB_BAR_HEIGHT + 12, left: 0, right: 0, alignItems: 'center', gap: 6, zIndex: 40 }}
+      style={{ position: 'absolute', bottom: insets.bottom + (aboveTabBar ? TAB_BAR_HEIGHT : 0) + 12, left: 0, right: 0, alignItems: 'center', gap: 6, zIndex: 40 }}
     >
       {toasts.map((t) => (
         <Toast key={t.id} toast={t} />

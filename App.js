@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useKeepAwake } from 'expo-keep-awake'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -16,9 +16,17 @@ import { initNotifications } from './src/services/notifications'
 import { initAchievements } from './src/store/achievements'
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext'
 import { TabBar } from './src/components/TabBar'
+import { SideRail } from './src/components/SideRail'
+import { AchievementsPanel } from './src/components/profile/AchievementsPanel'
+import { useLayout } from './src/hooks/useLayout'
+import { COLUMN_MAX } from './src/logic/layout'
+import { PET_MODE, IN_DESKTOP_SHELL } from './src/config'
+import { PetApp } from './src/pet/PetApp'
 import { ToastHost } from './src/components/ToastHost'
 import { SessionEndStage } from './src/components/session/SessionEndStage'
 import { TrainerSheet } from './src/components/ranks/TrainerSheet'
+import { PetPresence } from './src/components/pet/PetPresence'
+import { ErrorBoundary } from './src/components/ui/ErrorBoundary'
 import { MomentHost } from './src/components/pokemon/MomentHost'
 import { FocusScreen } from './src/screens/FocusScreen'
 import { TasksScreen } from './src/screens/TasksScreen'
@@ -66,9 +74,12 @@ function Shell() {
   const dexEntry = useUi(selectDexEntry)
   const avatarPicker = useUi(selectAvatarPicker)
   const [tab, setTab] = useState('focus')
+  const layout = useLayout()
   const Screen = SCREENS[tab]
 
+  // `tabs`: the five main screens with their navigation; anything else is a full page with its own back button
   let content
+  let tabs = false
   if (status === 'loading')
     content = (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -82,29 +93,64 @@ function Shell() {
   else if (settings) content = <SettingsScreen />
   else if (friends) content = <FriendsScreen />
   else if (dexEntry) content = <DexEntryScreen />
-  else
-    content = (
-      <>
-        <View style={{ flex: 1 }}>
-          <Screen key={tab} />
-        </View>
-        <TabBar value={tab} onChange={setTab} />
-        <MomentHost />
-      </>
-    )
+  else {
+    tabs = true
+    content = <Screen key={tab} />
+  }
+  const bottomBar = tabs && !layout.rail
 
-  // Toasts render above every screen, so actions on pushed pages (Friends) still confirm.
+  // Layout (logic/layout.js): phone = full width with the bottom tab bar; wider web windows centre the screens in a
+  // column, and on desktop a side rail replaces the tab bar. Overlays and toasts cover the area beside the rail,
+  // above every screen, so actions on pushed pages (Friends) still confirm.
+  const column =
+    layout.kind === 'phone'
+      ? { flex: 1 }
+      : layout.kind === 'tablet'
+        ? { flex: 1, width: '100%', maxWidth: COLUMN_MAX, alignSelf: 'center' }
+        : { flex: 1, width: layout.contentWidth, marginLeft: layout.columnLeft } // centred on the window, not beside the rail
   return (
     <Frame>
-      {content}
-      <ToastHost />
+      <View style={column}>
+        <View style={{ flex: 1 }}>{content}</View>
+        {bottomBar && <TabBar value={tab} onChange={setTab} />}
+      </View>
+      {tabs && layout.rail && (
+        <View style={styles.rail}>
+          <SideRail value={tab} onChange={setTab} />
+        </View>
+      )}
+      {tabs && layout.panel && (
+        <View style={[styles.panel, { width: layout.panelWidth }]}>
+          <ErrorBoundary name="the achievements panel">
+            <AchievementsPanel />
+          </ErrorBoundary>
+        </View>
+      )}
+      {/* overlays and toasts cover the whole window, rail and panel included */}
+      {tabs && <MomentHost />}
+      <ToastHost aboveTabBar={bottomBar} />
       <TrainerSheet />
       <SessionEndStage />
+      {status === 'ready' && partner && !IN_DESKTOP_SHELL && (
+        <ErrorBoundary name="the roaming pet">
+          <PetPresence />
+        </ErrorBoundary>
+      )}
     </Frame>
   )
 }
 
+const styles = StyleSheet.create({
+  rail: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  panel: { position: 'absolute', right: 0, top: 0, bottom: 0 },
+})
+
+// The desktop pet (?mode=pet) gets its own small page; everything else is the app.
 export default function App() {
+  return PET_MODE ? <PetApp /> : <MainApp />
+}
+
+function MainApp() {
   // The screen never sleeps while the app is open: PokeFocus runs focus timers
   // and alarms the user watches from across the room.
   useKeepAwake()

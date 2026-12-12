@@ -6,6 +6,7 @@ import * as auth from '../services/auth'
 import { api } from '../services/api'
 import { useGame, takeOutbox, clearOutbox } from './game'
 import { syncOnSignIn, syncOnSignOut } from './cloudSave'
+import { startLive, stopLive } from './live'
 import { refreshStudy, clearStudy } from './study'
 import { getLine, levelFor, stageFor } from '../data/pokemon'
 
@@ -28,6 +29,7 @@ async function loadProfile(user) {
   set({ user, profile, status: profile ? 'ready' : 'needsUsername' })
   if (profile) {
     lastTraining = undefined // a new sign-in: tell the server afresh
+    startLive(user.id)
     syncAll()
   }
 }
@@ -43,7 +45,10 @@ export async function bootstrap() {
   } catch (error) {
     const { profile: cached, user: cachedUser } = get()
     if (error.code === 'NETWORK' || error.code === 'network') {
-      if (cached && cachedUser) syncOnSignIn(cachedUser.id) // works offline; pushes once back online
+      if (cached && cachedUser) {
+        syncOnSignIn(cachedUser.id) // works offline; pushes once back online
+        startLive(cachedUser.id)
+      }
       set({ status: cached ? 'ready' : 'signedOut' })
     } else set({ status: 'signedOut', user: null, profile: null })
   }
@@ -70,6 +75,7 @@ export async function resetPassword(email, code, password) {
 export async function claimUsername(username) {
   const { profile } = await api.updateMe({ username, ...partnerPayload() })
   await syncOnSignIn(get().user.id)
+  startLive(get().user.id)
   set({ profile, status: 'ready' })
   syncAll()
 }
@@ -77,6 +83,7 @@ export async function claimUsername(username) {
 // Upload the latest progress first (needs the session), then sign out and clear this device.
 export async function signOut() {
   await flushOutbox()
+  stopLive()
   await syncOnSignOut()
   await pushTraining() // clearing this device's game stopped any session: friends stop seeing it before the session ends
   await auth.signOut()
@@ -143,6 +150,7 @@ function pushTraining() {
   trainingQueue = trainingQueue.then(async () => {
     if (get().status !== 'ready') return
     const { timer } = useGame.getState()
+    if (timer.remote) return // the device that owns the session tells the server
     const until = timer.running && timer.mode === 'focus' && timer.endsAt > Date.now() ? timer.endsAt : null
     if (until === lastTraining) return
     try {

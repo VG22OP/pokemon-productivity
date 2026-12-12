@@ -11,7 +11,8 @@ import { computeAnalytics, formatMinutes, formatTotalTime, focusByHour } from '.
 import { earnedLeagues, LEAGUES } from '../data/leagues'
 import { ACHIEVEMENTS } from '../data/achievements'
 import { FRAMES } from '../data/frames'
-import { achievementStats, phasesFor, mergePhases, unlockedFrameIds } from '../logic/achievements'
+import { useAchievements } from '../hooks/useAchievements'
+import { useLayout } from '../hooks/useLayout'
 import { STREAK_BONUS_CAP } from '../data/pokemon'
 import { useTheme } from '../theme/ThemeContext'
 import { radius } from '../theme/tokens'
@@ -117,11 +118,9 @@ export function ProfileScreen() {
   const { c, h } = useTheme()
   const game = useGameState()
   const { settings, dex } = game
-  // achievements are measured on this phone's game record, the same one their saved phases come from
-  const stats = useMemo(() => achievementStats(game), [game.log, game.dex, game.roster, game.partner, game.mastered]) // eslint-disable-line react-hooks/exhaustive-deps
-  const phases = useMemo(() => mergePhases(game.achievements, phasesFor(stats)), [game.achievements, stats])
-  const framesEarned = unlockedFrameIds(phases).length - 1
-  const achievementsDone = ACHIEVEMENTS.filter((ach) => phases[ach.id] >= ach.phases.length).length
+  const { stats, phases, framesEarned, done: achievementsDone } = useAchievements()
+  // on desktop the achievements have their own panel beside the screen (components/profile/AchievementsPanel.js)
+  const { panel } = useLayout()
   const { profile } = useAccount()
   const { name, level, spriteId } = usePokemon()
   // one study log for every number on this screen: the server's sessions plus any not uploaded yet
@@ -214,10 +213,12 @@ export function ProfileScreen() {
         <FrameStrip avatarId={settings.avatar ?? spriteId} equipped={settings.frame} phases={phases} />
       </Reveal>
 
-      <Reveal index={6} style={{ gap: 12 }}>
-        <SectionLabel right={`${achievementsDone}/${ACHIEVEMENTS.length} complete`}>Achievements</SectionLabel>
-        <AchievementsSection stats={stats} phases={phases} wearing={settings.frame} />
-      </Reveal>
+      {!panel && (
+        <Reveal index={6} style={{ gap: 12 }}>
+          <SectionLabel right={`${achievementsDone}/${ACHIEVEMENTS.length} complete`}>Achievements</SectionLabel>
+          <AchievementsSection stats={stats} phases={phases} wearing={settings.frame} />
+        </Reveal>
+      )}
 
       <Reveal index={7}>
         <SignOutButton onPress={signOut} />

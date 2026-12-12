@@ -43,6 +43,13 @@
       "when": 1796286864461,
       "tag": "0005_avatar_frame",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796844649202,
+      "tag": "0006_live_sessions",
+      "breakpoints": true
     }
   ]
 }

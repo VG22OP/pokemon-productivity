@@ -6,13 +6,13 @@ import { api } from '../services/api'
 import { useGame, resetGame } from './game'
 import { intent } from './intent'
 import { isTestMode, testModeReady } from '../dev/testMode'
-import { SYNC_KEYS, adoptFromCloud, progressScore, pokemonResetFrom, wipeFrom } from '../logic/save'
+import { SYNC_KEYS, adoptFromCloud, mergeConflict, pokemonResetFrom, wipeFrom } from '../logic/save'
 import { clearStudy, refreshStudy } from './study'
 
 // Cloud save: the whole game (minus the device-local timer and upload queue) lives on the
 // trainer's account. Pushed a few seconds after progress and when the app is backgrounded;
 // pulled on sign-in. The server's `rev` stops a stale phone from overwriting newer progress;
-// if two phones both changed, the save with more progress wins, so a level is never lost.
+// if two devices both changed, their saves are merged (logic/save.js mergeConflict), so progress is never lost.
 //
 // Safety rules (see also server/src/routes/save.ts):
 //  - Every push names the revision it is based on; the server refuses (409) a write built on an older one,
@@ -72,6 +72,17 @@ async function push() {
   return pushing
 }
 
+// Check whether another device saved since we last synced (tab or app comes back to the foreground). Quiet on failure.
+export async function pull() {
+  if (!active || pushing) return
+  try {
+    const { save } = await api.getSave()
+    if (save && save.rev !== meta().rev) await reconcile(save)
+  } catch {
+    // offline: the next foreground or push tries again
+  }
+}
+
 // Server has something newer than our base revision.
 async function reconcile(server) {
   if (!server) {
@@ -100,11 +111,12 @@ async function reconcile(server) {
     setMeta({ rev: server.rev, dirty: true })
     return push()
   }
-  if (!meta().dirty || progressScore(server.data) > progressScore(snapshot())) {
-    adopt(server)
-    return
-  }
-  setMeta({ rev: server.rev }) // ours has more progress: write it over the newer revision
+  if (!meta().dirty) return adopt(server)
+  // both sides changed: combine them (nothing either earned is lost), then write the result over the newer revision
+  applying = true
+  useGame.setState(mergeConflict(snapshot(), server.data))
+  applying = false
+  setMeta({ rev: server.rev, dirty: true })
   return push()
 }
 
@@ -120,7 +132,7 @@ useGame.subscribe((s, prev) => {
     if (active) schedule()
   }
 })
-AppState.addEventListener('change', (next) => next !== 'active' && push())
+AppState.addEventListener('change', (next) => (next === 'active' ? pull() : push()))
 
 const hydrated = (store) => (store.persist.hasHydrated() ? Promise.resolve() : new Promise((r) => store.persist.onFinishHydration(r)))
 // both the sync bookkeeping and the game itself must be loaded from disk before comparing with the cloud

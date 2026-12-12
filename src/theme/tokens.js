@@ -50,6 +50,10 @@ export const motion = {
   stagger: 70,
 }
 
+// The Poké Ball's own colours: the Take out button and the ball thrown to bring the partner out (or call it back).
+// Fixed in both themes, like the real thing. glow: the light a Pokémon turns into as it is called back.
+export const pokeball = { red: '#E3350D', redDeep: '#B52A0A', white: '#F7F7F5', band: '#1C1E23', glow: '#FF5A3C' }
+
 // Neutral chrome: cool paper and ink. No colour of its own.
 export const neutrals = {
   light: {

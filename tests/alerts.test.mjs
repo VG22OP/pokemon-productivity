@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { alertPlan, alertMessage, completionIsStale } from '../src/logic/alerts.js'
+import { alertPlan, alertMessage, completionIsStale, wakeDelay } from '../src/logic/alerts.js'
 
 const NOW = 1_800_000_000_000
 const on = { notify: true }
@@ -112,4 +112,19 @@ test('a completion the app was not there for is stale once the background ring i
   assert.equal(completionIsStale(endsAt, { alarmRingSec: 120 }, endsAt + 60_001), true) // a 2-min choice rings a minute in the background
   assert.equal(completionIsStale(endsAt, {}, endsAt + 1000), false) // older saves: the default ring
   assert.equal(completionIsStale(NOW + 5_000, { alarmRingSec: 15 }, NOW), false) // not even ended yet
+})
+
+test('a session mirrored from another device never rings here', () => {
+  assert.deepEqual(alertPlan({ timer: running({ remote: true }), settings: on }, null, NOW), { action: 'cancel' })
+})
+
+test('web: wakes exactly at the end of a session this device owns', () => {
+  assert.equal(wakeDelay(running(), NOW), 25 * 60_000)
+  assert.equal(wakeDelay(running({ endsAt: NOW - 5000 }), NOW), 0) // already over (tab restored late): wake at once
+})
+
+test('web: no wake when nothing runs or another device owns the session', () => {
+  assert.equal(wakeDelay(idle(), NOW), null)
+  assert.equal(wakeDelay(running({ remote: true }), NOW), null)
+  assert.equal(wakeDelay(undefined, NOW), null)
 })

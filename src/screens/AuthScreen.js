@@ -7,6 +7,7 @@ import { feedback } from '../services/feedback'
 import { getLine } from '../data/pokemon'
 import { useTheme } from '../theme/ThemeContext'
 import { motion } from '../theme/tokens'
+import { useLayout } from '../hooks/useLayout'
 import { AppText } from '../components/ui/AppText'
 import { Button } from '../components/ui/Button'
 import { Logo } from '../components/ui/Logo'
@@ -54,7 +55,7 @@ const Starter = memo(function Starter({ id, index, fit }) {
 // Dark brand scene. Collapses to just the logo while the keyboard is open.
 const Hero = memo(function Hero({ height, compact }) {
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const { contentWidth: width } = useLayout() // the column's width on wide screens, not the window's
   // Height cannot run natively, so `show` drives only the height; `fade` carries the same motion for
   // opacity on the native thread, which keeps the JS thread free for the keyboard and typing.
   const show = useRef(new Animated.Value(1)).current

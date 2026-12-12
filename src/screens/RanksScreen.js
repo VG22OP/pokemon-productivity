@@ -23,6 +23,10 @@ import { GUTTER, SECTION_GAP } from '../components/ui/Screen'
 import { Podium } from '../components/ranks/Podium'
 import { RivalCard } from '../components/ranks/RivalCard'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
+import { FriendLiveBadge } from '../components/ranks/FriendLiveBadge'
+import { useFriendsLive } from '../hooks/useFriendsLive'
+import { liveFor, liveSuffix } from '../logic/friendLive'
+import { serverNow } from '../store/live'
 
 const SCOPES = [
   { key: 'friends', label: 'Friends' },
@@ -43,10 +47,11 @@ function resetsIn(weekEnd) {
 }
 
 // One trainer on the board. Tapping the row opens their trainer sheet (components/ranks/TrainerSheet.js).
-function Row({ entry, highlight }) {
+// `live`: a friend's session right now (logic/friendLive.js), shown as a counting-down badge.
+function Row({ entry, highlight, live }) {
   const { c, h } = useTheme()
   return (
-    <PressableScale onPress={() => openTrainer(entry)} label={`Rank ${entry.rank}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}. Show trainer`} scaleTo={0.98}>
+    <PressableScale onPress={() => openTrainer(entry)} label={`Rank ${entry.rank}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}${liveSuffix(live, serverNow(), entry.partnerName)}. Show trainer`} scaleTo={0.98}>
     <View style={[styles.row, { borderBottomColor: c.line }, (highlight ?? entry.isMe) && { backgroundColor: h.soft, borderRadius: radius.tile, borderBottomWidth: 0 }]}>
       <AppText role="hudLarge" tone="ink3" style={{ width: 36 }} fit>
         {entry.rank}
@@ -54,16 +59,19 @@ function Row({ entry, highlight }) {
       <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
         <Avatar id={avatarOf(entry)} size={40} frame={frameOf(entry)} />
       </View>
-      <View style={{ flex: 1 }}>
-        <AppText role="bodyStrong" fit>
-          @{entry.username}
-          {entry.isMe ? '  · you' : ''}
-        </AppText>
-        {entry.partnerName ? (
-          <AppText role="caption" tone="ink3" fit>
-            {entry.partnerName} · Lv{entry.partnerLevel}
+      <View style={{ flex: 1, gap: live ? 4 : 0 }}>
+        <View>
+          <AppText role="bodyStrong" fit>
+            @{entry.username}
+            {entry.isMe ? '  · you' : ''}
           </AppText>
-        ) : null}
+          {entry.partnerName ? (
+            <AppText role="caption" tone="ink3" fit>
+              {entry.partnerName} · Lv{entry.partnerLevel}
+            </AppText>
+          ) : null}
+        </View>
+        <FriendLiveBadge live={live} partnerSpecies={entry.partnerSpecies} />
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <AppText role="bodyStrong" tone={entry.minutes ? 'ink' : 'ink3'} style={{ fontVariant: ['tabular-nums'] }}>
@@ -151,6 +159,9 @@ export function RanksScreen() {
   const board = boards[scope]
   const inflight = useRef({})
   const signedIn = status === 'ready'
+  // friends in a session right now, polled only while the friends board is on screen
+  const friendsLive = useFriendsLive(signedIn && scope === 'friends')
+  const liveOf = (entry) => (scope === 'friends' && !entry.isMe ? liveFor(friendsLive, entry.username) : null)
 
   const patch = (s, p) => setBoards((b) => ({ ...b, [s]: { ...b[s], ...p } }))
 
@@ -281,7 +292,7 @@ export function RanksScreen() {
           <Button title="Add friends" icon="person-add" shape="rounded" onPress={openFriends} feedback="select" />
         </View>
       ) : board.loaded && podium.length > 0 ? (
-        <Podium top={podium} onOpen={openTrainer} />
+        <Podium top={podium} onOpen={openTrainer} liveOf={liveOf} />
       ) : null}
 
       {board.loaded && !board.error && !friendsOnlyMe && list.length > 0 ? (
@@ -295,7 +306,8 @@ export function RanksScreen() {
     <FlatList
       data={showList ? list : []}
       keyExtractor={(r) => `${scope}-${r.rank}-${r.username}`}
-      renderItem={({ item }) => <Row entry={item} />}
+      renderItem={({ item }) => <Row entry={item} live={liveOf(item)} />}
+      extraData={friendsLive}
       ListHeaderComponent={header}
       ListFooterComponent={
         !board.loaded ? (

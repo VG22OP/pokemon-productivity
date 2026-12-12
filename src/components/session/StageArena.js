@@ -6,18 +6,25 @@ import { feedback } from '../../services/feedback'
 import { isMegaForm } from '../../data/pokemon'
 import { moveFor } from '../../data/moves'
 import { PokemonSprite, spriteSize } from '../pokemon/PokemonSprite'
-import { AttackEffect } from '../pokemon/AttackEffect'
+import { AttackEffect, ATTACK_MS } from '../pokemon/AttackEffect'
+import { useVictoryDance, DANCE_MS, LANDINGS } from '../pokemon/useVictoryDance'
+import { CheerNotes } from '../pokemon/CheerNotes'
 import { Sparkles } from '../ui/Sparkles'
 
 const CRY_AT = 320
 const ATTACK_AT = 650
 const FLOOR = 84 // px kept under the feet for the "X used Y!" box
 
-// The centre of the Session-End Stage: the Pokémon drops onto a lit disc, calls out, and fires its signature
-// move across the middle of the screen, where it can't be missed. The move and its animation come from the
-// same table and component as the habitat (data/moves.js, AttackEffect). Every part runs on its own clock:
-// the disc grows (300 ms), the body drops (380 ms spring) then squashes and settles, the ring breathes (1.8 s).
-// width/height: the arena box in px · reduced: no attack, no breathing, just the Pokémon.
+// When the arena's opening performance (drop, attack, first round of the victory dance) is over, for whatever
+// follows it. The dance itself keeps looping after that until the arena unmounts.
+export const ARENA_SHOW_MS = ATTACK_AT + ATTACK_MS + DANCE_MS
+
+// The centre of the Session-End Stage: the Pokémon drops onto a lit disc, calls out, fires its signature
+// move across the middle of the screen, where it can't be missed, then celebrates until the stage closes:
+// a looping victory dance (useVictoryDance) with music notes rising (CheerNotes) and a sparkle burst on each landing. The move and its animation come from the same table and component as the habitat
+// (data/moves.js, AttackEffect). Every part runs on its own clock: the disc grows (300 ms), the body drops
+// (380 ms spring) then squashes and settles, the ring breathes (1.8 s).
+// width/height: the arena box in px · reduced: no attack, no dance, no breathing, just the Pokémon.
 export function StageArena({ line, stage, width, height, reduced }) {
   const { h } = useTheme()
   const id = line.ids[stage]
@@ -34,7 +41,22 @@ export function StageArena({ line, stage, width, height, reduced }) {
   const breathe = useRef(new Animated.Value(0)).current
   const lungeX = useRef(new Animated.Value(0)).current
   const [attack, setAttack] = useState(null)
-  const done = useCallback(() => setAttack(null), [])
+  const dance = useVictoryDance()
+  const { start: startDance } = dance
+  const [cheer, setCheer] = useState(0) // music notes: a new tune every round
+  const [landing, setLanding] = useState(0) // sparkle burst: a new one on every landing
+  const landingTimers = useRef([])
+  const clearLandings = () => landingTimers.current.forEach(clearTimeout)
+  // after the move: dance round after round for as long as the stage is up
+  const done = useCallback(() => {
+    setAttack(null)
+    startDance(() => {
+      clearLandings()
+      setCheer((k) => k + 1)
+      landingTimers.current = LANDINGS.slice(0, 3).map((at) => setTimeout(() => setLanding((k) => k + 1), at))
+    })
+  }, [startDance])
+  useEffect(() => clearLandings, [])
 
   useEffect(() => {
     Animated.timing(grow, { toValue: 1, duration: 300, delay: 60, easing: motion.ease.out, useNativeDriver: true }).start()
@@ -107,7 +129,20 @@ export function StageArena({ line, stage, width, height, reduced }) {
         }}
       />
       {/* contact shadow: grounds the drop */}
-      <View style={{ position: 'absolute', left: centreX - size.width * 0.35, top: ground - 6, width: size.width * 0.7, height: 12, borderRadius: 6, backgroundColor: 'rgba(0, 0, 0, 0.35)' }} />
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: centreX - size.width * 0.35,
+          top: ground - 6,
+          width: size.width * 0.7,
+          height: 12,
+          borderRadius: 6,
+          backgroundColor: 'rgba(0, 0, 0, 0.35)',
+          // shrinks and fades while it is in the air
+          opacity: dance.hop.interpolate({ inputRange: [-20, 0], outputRange: [0.55, 1], extrapolate: 'clamp' }),
+          transform: [{ translateX: dance.shuffle }, { scaleX: dance.hop.interpolate({ inputRange: [-20, 0], outputRange: [0.7, 1], extrapolate: 'clamp' }) }],
+        }}
+      />
       <Animated.View
         style={{
           position: 'absolute',
@@ -117,7 +152,13 @@ export function StageArena({ line, stage, width, height, reduced }) {
           height: size.height,
           opacity: drop,
           transformOrigin: 'bottom',
-          transform: [{ translateX: lungeX }, { translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-48, 0] }) }, { scaleY: squash }],
+          transform: [
+            { translateX: Animated.add(lungeX, dance.shuffle) },
+            { translateY: Animated.add(drop.interpolate({ inputRange: [0, 1], outputRange: [-48, 0] }), dance.hop) },
+            { rotate: dance.rotate },
+            { rotateY: dance.twirl },
+            { scaleY: Animated.multiply(squash, dance.stretch) },
+          ],
         }}
       >
         <PokemonSprite id={id} fit={Math.min(170, height * 0.5)} flip grow />
@@ -125,6 +166,15 @@ export function StageArena({ line, stage, width, height, reduced }) {
       {attack && (
         <View style={{ position: 'absolute', left, top: ground - size.height, width: size.width, height: size.height }}>
           <Sparkles count={mega ? 16 : 10} radius={Math.max(size.width, size.height) * 0.8} color={h.accent} />
+        </View>
+      )}
+      {/* the celebration after the move: notes rise from its head, sparkles burst as it lands */}
+      <View style={{ position: 'absolute', left, top: ground - size.height - 18, width: size.width, height: size.height }}>
+        <CheerNotes playKey={cheer} width={size.width} color={h.accent} />
+      </View>
+      {landing > 0 && (
+        <View style={{ position: 'absolute', left, top: ground - size.height * 0.6, width: size.width, height: size.height * 0.6 }}>
+          <Sparkles playKey={landing} count={mega ? 12 : 8} radius={Math.max(size.width, size.height) * 0.6} color={h.accent} />
         </View>
       )}
       {attack && (
