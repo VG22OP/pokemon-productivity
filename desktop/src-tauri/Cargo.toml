@@ -21,6 +21,9 @@ native-tls = "0.2"
 # pause the app page while its window is minimised (main.rs); the same version Tauri itself uses
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
+# for COM's cast() to the newer WebView2 interface that lowers memory use while minimised (main.rs); same version
+# webview2-com uses, so nothing new is downloaded
+windows-core = "0.62"
 
 [features]
 # `cargo build --release` with this feature makes the shipped app (tauri's production mode)

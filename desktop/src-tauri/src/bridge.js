@@ -45,5 +45,7 @@
     setPetScale: (scale) => send('set_pet_scale', { scale: Number(scale) }),
     onPetScale: (fn) => subscribe('pet-scale', fn),
     petReturned: () => send('pet_returned'),
+    // the session this page is timing, for the tray and the shell's wake at its end; null for none
+    setSession: (session) => send('set_session', { session: session ?? null }),
   })
 })()

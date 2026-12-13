@@ -16,6 +16,7 @@
     "allow-pet-returned",
     "allow-set-pet-rect",
     "allow-set-interactive",
-    "allow-report-status"
+    "allow-report-status",
+    "allow-set-session"
   ]
 }

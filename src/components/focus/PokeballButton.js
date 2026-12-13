@@ -11,8 +11,8 @@ import { PressableScale } from '../ui/PressableScale'
 // back. In the desktop app it roams the whole desktop; in a browser, the window. There is no roaming pet on
 // phones, so the button is web only.
 //
-// It is coloured like a Poké Ball: solid red while the partner is inside (Take out), a red outline while it is
-// out (Return). The ball on it is where the partner is thrown from and recalled to: pressing it passes the ball's
+// Solid maroon while the partner is inside (Take out), with a lighter ball on it so the ball stands out; a red
+// outline while it is out (Return). The ball on it is where the partner is thrown from and recalled to: pressing it passes the ball's
 // position on, so the thrown ball leaves from here and the recall beam comes back here (components/pet/BallThrow.js).
 // Pressing it, the ball wobbles: a tilt one way, a bigger one back, a settle (each step on its own timing).
 export function PokeballButton({ name }) {
@@ -38,8 +38,8 @@ export function PokeballButton({ name }) {
     <View ref={anchor}>
       <PressableScale onPress={onPress} disabled={!loaded} label={out ? `Return ${name} to its Poké Ball` : `Take ${name} out of its Poké Ball`} scaleTo={0.94}>
         <View style={[styles.pill, out ? styles.outlined : styles.filled]}>
-          <Animated.View ref={ball} style={{ transform: [{ rotate: wobble.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] }) }] }}>
-            <PokeBall size={BUTTON_BALL_SIZE} rim={out ? undefined : pokeball.white} />
+          <Animated.View ref={ball} style={{ width: BUTTON_BALL_SIZE, height: BUTTON_BALL_SIZE, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: wobble.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] }) }] }}>
+            <PokeBall size={BUTTON_BALL_SIZE} rim={out ? undefined : pokeball.white} light={!out} />
           </Animated.View>
           {/* as wide as the longer label in both states, so the ball never shifts when the label changes: the
               thrown and recalling balls are drawn exactly on top of it */}
@@ -76,8 +76,10 @@ function ballCentre(el, anchor) {
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1.5 },
-  filled: { backgroundColor: pokeball.red, borderColor: pokeball.redDeep },
+  // border + paddingLeft = (36 - BUTTON_BALL_SIZE) / 2: the ball is centred in the pill's round left end, as far
+  // from the edge as from the top and bottom; the label side keeps a little more room
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 36, paddingLeft: 6.5, paddingRight: 14, borderRadius: 18, borderWidth: 1.5 },
+  filled: { backgroundColor: pokeball.maroon, borderColor: pokeball.maroonDeep },
   outlined: { backgroundColor: 'rgba(227, 53, 13, 0.12)', borderColor: pokeball.red },
   sizer: { height: 0, overflow: 'hidden', opacity: 0 },
 })

@@ -12,6 +12,8 @@
 //                         it in the pet's window, in its own px, just before a recall
 //   getPetScale/setPetScale/onPetScale  how big the pet is drawn (services/petSize.js)
 //   petReturned()         the return animation finished: the shell closes the pet's window to free its memory
+//   setSession(session)   the session this window is timing (logic/desktopAlerts.js shellSession) or null: the
+//                         shell counts it down in the tray and, at its end, reopens or raises the window to ring
 
 const shell = () => (typeof window !== 'undefined' ? window.pokefocusDesktop : undefined)
 
@@ -39,6 +41,17 @@ export function setPetRect(rect, force = false) {
 export const setInteractive = (on) => shell()?.setInteractive?.(on)
 
 export const petReturned = () => shell()?.petReturned?.()
+
+// Sent only when it changes, so the shell's watcher restarts only for a real change.
+let lastSession
+export function setSession(session) {
+  const s = shell()
+  if (!s?.setSession) return
+  const key = JSON.stringify(session ?? null)
+  if (key === lastSession) return
+  lastSession = key
+  s.setSession(session ?? null)
+}
 
 export const petOutBridge = () => {
   const s = shell()

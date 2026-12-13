@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShallow } from 'zustand/react/shallow'
 import { useUi, clearEnding } from '../../store/ui'
@@ -20,6 +20,9 @@ import { Fireworks } from '../ui/Fireworks'
 import { StageArena, ARENA_SHOW_MS } from './StageArena'
 import { GoalAct } from './GoalAct'
 import { TapHint } from './TapHint'
+import { useEndingKeys, EndingKeyHints } from './EndingKeys'
+
+const POINTER_WORD = Platform.OS === 'web' ? 'Click' : 'Tap'
 
 const GOAL_ACT_AT = ARENA_SHOW_MS + 150 // once the attack and the victory dance have played out
 const TEXT = {
@@ -97,7 +100,10 @@ function StageBody({ ending, shown, avatarId, frame, username }) {
     startTimer()
   }
   const startNext = () => start(next)
-  const hint = ringing ? 'Tap anywhere to stop the alarm' : music ? 'Tap anywhere to stop the song' : 'Tap anywhere to continue'
+  const hint = `${POINTER_WORD} anywhere to ${ringing ? 'stop the alarm' : music ? 'stop the song' : 'continue'}`
+  // computer: Enter takes the main action (the highlighted button), Esc does what a click elsewhere does
+  useEndingKeys(showNext ? startNext : close, close)
+  const nextTitle = ending.mode === 'focus' ? (next === 'long' ? 'Long break' : 'Start break') : nextLabel
   const chips = [
     ending.xp ? { text: `+${ending.xp} EXP` } : null,
     ending.bonus ? { text: `Streak +${ending.bonus}` } : null,
@@ -191,6 +197,9 @@ function StageBody({ ending, shown, avatarId, frame, username }) {
           </Rise>
           <Rise delay={1300} duration={300}>
             <TapHint text={hint} icon={ringing ? 'alarm' : music ? 'musical-notes' : 'hand-left-outline'} shaking={ringing} reduced={reduced} />
+          </Rise>
+          <Rise delay={1450} duration={260}>
+            <EndingKeyHints confirmLabel={showNext ? nextTitle : 'Continue'} backLabel={ringing ? 'Stop alarm' : music ? 'Stop song' : 'Close'} />
           </Rise>
         </View>
         </View>

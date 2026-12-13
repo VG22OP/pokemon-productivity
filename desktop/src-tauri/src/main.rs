@@ -4,7 +4,9 @@
 //!  * no Node or dev server: the shell serves the built web app itself (server.rs);
 //!  * windows exist only while they are needed. The PokeFocus window closes for real (it is not hidden), and the
 //!    pet's window is created when the pet is taken out of its Poké Ball and closed when it goes back in. With
-//!    both closed, only this small process and its tray icon remain.
+//!    both closed, only this small process and its tray icon remain. A session still running then is kept here
+//!    as just its end time: the tray counts it down and, when it ends, the window is reopened to ring the alarm.
+//!  * a minimised window's page is paused and asked to keep its memory low (pause_while_minimised).
 //!
 //! Two windows, loading the web app from the local server:
 //!  * "app": the full app (http://127.0.0.1:PORT/?shell=desktop). Its Poké Ball button takes the pet out.
@@ -23,9 +25,9 @@ mod server;
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -38,6 +40,26 @@ const TRAY: &str = "main";
 const BRIDGE: &str = include_str!("bridge.js");
 /// If the page never reports the return animation finished, the pet's window still closes after this long.
 const RETURN_FALLBACK: Duration = Duration::from_millis(2500);
+/// Both windows share one WebView2 environment, so they must be made with the same arguments. Tauri's own defaults,
+/// plus sound without a click first: when a session ends with the PokeFocus window closed, the shell opens it
+/// (session_ended) and its alarm has to ring although nobody has touched the new page yet.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
+/// The session the app page is timing (set_session), so the shell can count it down in the tray and wake the app at
+/// its end even while the PokeFocus window is closed. Closing the window frees the whole page; this is all that
+/// stays behind of it. Sent by src/services/desktopAlerts.web.js (src/logic/desktopAlerts.js shellSession).
+#[derive(Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfo {
+    /// what the tray says: "Focus", "Break on another device", "Focus paused at 12:34"
+    label: String,
+    /// when it ends, in ms since 1970 on this computer's clock; None while paused
+    ends_at: Option<f64>,
+    /// this computer owns the session, so its end is this computer's alarm to ring
+    ring: bool,
+    /// bring the window to the front at the end (otherwise its taskbar button flashes)
+    raise: bool,
+}
 
 #[derive(Deserialize, Clone, Copy)]
 pub struct PetRect {
@@ -80,6 +102,9 @@ pub struct Shell {
     status: Mutex<String>,
     pub rect: Mutex<Option<PetRect>>,
     pub held: AtomicBool,
+    session: Mutex<Option<SessionInfo>>,
+    /// bumped on every set_session; a session watcher whose number is no longer current stops
+    session_gen: AtomicU64,
 }
 
 impl Shell {
@@ -170,6 +195,7 @@ fn open_app(app: &AppHandle) {
         .min_inner_size(360.0, 600.0)
         .background_color(tauri::window::Color(14, 16, 19, 255))
         .data_directory(shell.webview_dir())
+        .additional_browser_args(BROWSER_ARGS)
         .initialization_script(BRIDGE)
         .build();
     if let Err(e) = built {
@@ -234,6 +260,7 @@ fn open_pet(app: &AppHandle, arrive: bool, ball: Option<BallPoint>) {
         .position(area.position.x as f64 / scale, area.position.y as f64 / scale)
         .inner_size(area.size.width as f64 / scale, area.size.height as f64 / scale)
         .data_directory(shell.webview_dir())
+        .additional_browser_args(BROWSER_ARGS)
         .initialization_script(BRIDGE)
         .build();
     let pet: WebviewWindow = match built {
@@ -251,13 +278,28 @@ fn open_pet(app: &AppHandle, arrive: bool, ball: Option<BallPoint>) {
 /// A minimised window's page keeps running at full speed in WebView2 (animations, timers). Telling WebView2 it is
 /// hidden pauses it like a background browser tab: animation frames stop and timers slow down, while the
 /// session timer still works (it is based on the clock, not on ticking) and its alarm still rings.
+/// It also asks WebView2 to keep the page's memory low meanwhile: it trims caches and pages out what it can, and
+/// goes back to normal when the window is restored. (WebView2 runtimes before 1.0.2210 lack this; they only pause.)
 #[cfg(windows)]
 fn pause_while_minimised(window: &WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+    use windows_core::Interface;
+
     let visible = !window.is_minimized().unwrap_or(false);
     let applied = window.with_webview(move |webview| {
+        let controller = webview.controller();
         // SAFETY: the controller belongs to this webview and is used on the thread with_webview runs this on
-        if let Err(e) = unsafe { webview.controller().SetIsVisible(visible) } {
+        if let Err(e) = unsafe { controller.SetIsVisible(visible) } {
             eprintln!("[app] could not {} the page: {e}", if visible { "resume" } else { "pause" });
+        }
+        // SAFETY: as above; cast only asks the same COM object for a newer interface
+        let Ok(core) = (unsafe { controller.CoreWebView2() }).and_then(|core| core.cast::<ICoreWebView2_19>()) else {
+            return; // an older WebView2 runtime: pausing alone still applies
+        };
+        let level = if visible { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW };
+        // SAFETY: as above
+        if let Err(e) = unsafe { core.SetMemoryUsageTargetLevel(level) } {
+            eprintln!("[app] could not change the page's memory target: {e}");
         }
     });
     if let Err(e) = applied {
@@ -394,6 +436,84 @@ async fn report_status(app: AppHandle, window: WebviewWindow, status: String) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The session's end, kept by the shell
+
+/// The app page's current session (src/logic/desktopAlerts.js shellSession), or None for none. Only the app window
+/// may set it: the pet's page does not time sessions.
+#[tauri::command]
+fn set_session(app: AppHandle, window: WebviewWindow, shell: State<Shell>, session: Option<SessionInfo>) {
+    if window.label() != APP {
+        return;
+    }
+    *shell.session.lock().unwrap() = session;
+    let gen = shell.session_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    watch_session(app, gen);
+}
+
+fn now_ms() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+}
+
+/// What the tray says about `left` ms, and how long until that changes. Whole minutes while more than one is left,
+/// so the watcher wakes once a minute; seconds in the last minute.
+fn tray_left(left: f64) -> (String, f64) {
+    if left > 60_000.0 {
+        let minutes = (left / 60_000.0).ceil();
+        (format!("{minutes} min left"), left - (minutes - 1.0) * 60_000.0)
+    } else {
+        let seconds = (left / 1000.0).ceil();
+        (format!("0:{seconds:02} left"), left - (seconds - 1.0) * 1000.0)
+    }
+}
+
+fn set_tooltip(app: &AppHandle, text: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+/// One small thread per session change: keeps the tray's countdown and wakes the app when the session ends. It sleeps
+/// between changes of what the tray says, and stops as soon as a newer set_session replaces it.
+fn watch_session(app: AppHandle, gen: u64) {
+    std::thread::spawn(move || loop {
+        let shell = app.state::<Shell>();
+        let session = shell.session.lock().unwrap().clone();
+        if shell.session_gen.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        let Some(session) = session else {
+            return set_tooltip(&app, "PokeFocus");
+        };
+        let Some(ends_at) = session.ends_at else {
+            return set_tooltip(&app, &format!("PokeFocus · {}", session.label));
+        };
+        let left = ends_at - now_ms();
+        if left <= 0.0 {
+            set_tooltip(&app, "PokeFocus");
+            if session.ring {
+                session_ended(&app, session.raise);
+            }
+            return;
+        }
+        let (text, until_change) = tray_left(left);
+        set_tooltip(&app, &format!("PokeFocus · {} · {text}", session.label));
+        std::thread::sleep(Duration::from_millis(until_change.clamp(1.0, left).ceil() as u64));
+    });
+}
+
+/// This computer's session is over. A closed PokeFocus window is opened: its page then finishes the session and
+/// rings the alarm, as if it had been open all along. An open one comes to the front, or, with Pop up when time's
+/// up turned off, flashes its taskbar button instead.
+fn session_ended(app: &AppHandle, raise: bool) {
+    match app.get_webview_window(APP) {
+        Some(window) if !raise => {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+        _ => open_app(app),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Tray
 
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -450,7 +570,7 @@ fn main() {
     let app = tauri::Builder::default()
         // one PokeFocus at a time: starting it again brings the window back
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_app(app)))
-        .manage(Shell { data_dir: data.clone(), pet: Mutex::new(PetState::default()), status: Mutex::new(String::from("loading")), rect: Mutex::new(None), held: AtomicBool::new(false) })
+        .manage(Shell { data_dir: data.clone(), pet: Mutex::new(PetState::default()), status: Mutex::new(String::from("loading")), rect: Mutex::new(None), held: AtomicBool::new(false), session: Mutex::new(None), session_gen: AtomicU64::new(0) })
         .on_window_event(|window, event| {
             if window.label() == APP && matches!(event, WindowEvent::Resized(_)) {
                 if let Some(app) = window.app_handle().get_webview_window(APP) {
@@ -458,7 +578,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_pet_out, set_pet_out, get_pet_scale, set_pet_scale, pet_returned, set_pet_rect, set_interactive, report_status])
+        .invoke_handler(tauri::generate_handler![get_pet_out, set_pet_out, get_pet_scale, set_pet_scale, pet_returned, set_pet_rect, set_interactive, report_status, set_session])
         .setup(move |app| {
             let handle = app.handle().clone();
             let shell = app.state::<Shell>();

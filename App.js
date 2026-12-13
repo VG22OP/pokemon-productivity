@@ -13,6 +13,9 @@ import { useAccount, bootstrap } from './src/store/account'
 import { getLine } from './src/data/pokemon'
 import { initAudio } from './src/services/audio'
 import { initNotifications } from './src/services/notifications'
+import { initDesktopAlerts } from './src/services/desktopAlerts'
+import { initShortcuts } from './src/services/shortcuts'
+import { ShortcutsSheet } from './src/components/ShortcutsSheet'
 import { initAchievements } from './src/store/achievements'
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext'
 import { TabBar } from './src/components/TabBar'
@@ -131,6 +134,7 @@ function Shell() {
       <ToastHost aboveTabBar={bottomBar} />
       <TrainerSheet />
       <SessionEndStage />
+      <ShortcutsSheet />
       {status === 'ready' && partner && !IN_DESKTOP_SHELL && (
         <ErrorBoundary name="the roaming pet">
           <PetPresence />
@@ -171,6 +175,8 @@ function MainApp() {
     hydrate().finally(() => {
       setHydrated(true)
       initNotifications()
+      initDesktopAlerts() // computers only: tab and tray countdown, heads-up (a no-op on the phone)
+      initShortcuts() // computers only: keyboard shortcuts
       initAchievements()
     })
     bootstrap()

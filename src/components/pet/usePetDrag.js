@@ -34,7 +34,7 @@ export function playOnce(el, animation, idle) {
 
 export const DANGLE = 'pet-dangle 1300ms ease-in-out infinite'
 export const HOP = 'pet-hop 620ms cubic-bezier(.3,.7,.4,1)'
-const SETTLE = 'pet-settle 360ms cubic-bezier(.3,.7,.4,1)'
+export const SETTLE = 'pet-settle 360ms cubic-bezier(.3,.7,.4,1)'
 const SETTLE_MS = 900 // after being put down it gets its bearings before walking on
 
 // walk: the frame loop's state ({ x, lift, dragging, ... }); body: the sprite element;

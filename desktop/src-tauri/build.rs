@@ -10,6 +10,7 @@ fn main() {
         "set_pet_rect",
         "set_interactive",
         "report_status",
+        "set_session",
     ])))
     .expect("the Tauri build step failed");
 }

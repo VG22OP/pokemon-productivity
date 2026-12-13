@@ -2643,6 +2643,7 @@ dependencies = [
  "tiny_http",
  "ureq",
  "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

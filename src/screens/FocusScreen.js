@@ -24,6 +24,7 @@ import { Habitat } from '../components/pokemon/Habitat'
 import { TimerDisplay, formatClock } from '../components/focus/TimerDisplay'
 import { DailyQuest } from '../components/focus/DailyQuest'
 import { TimerControl } from '../components/focus/TimerControl'
+import { FocusKeyHint } from '../components/focus/FocusKeyHint'
 import { PokeballButton } from '../components/focus/PokeballButton'
 
 // The mode tabs. A focus session parked while a break runs (logic/timer.js) shows its time on the Focus
@@ -180,6 +181,7 @@ export function FocusScreen() {
             onPrimary={timer.running ? pauseTimer : startTimer}
             onReset={resetTimer}
           />
+          <FocusKeyHint running={timer.running} />
         </Reveal>
       </View>
     </View>

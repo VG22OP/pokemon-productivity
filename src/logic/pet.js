@@ -22,6 +22,23 @@ export function nextMove(rng, x, width, spriteWidth) {
   return { target, restMs: 1500 + rng() * 3500 }
 }
 
+// Stand-by (right-click the pet): it keeps to the spot where it was planted (`anchor`) and only paces one step out
+// and back, alternating sides: anchor -> one side -> anchor -> other side -> anchor... `side` (-1 or 1) is the side
+// of the next step out; returns the next target, the side after it, and how long to pause there.
+export const STANDBY_SPEED = 26 // px per second: a slow, deliberate pace
+export const standByStep = (spriteWidth) => Math.max(10, Math.round(spriteWidth * 0.2))
+export function standByMove(rng, x, anchor, side, step, width, spriteWidth) {
+  const home = Math.abs(x - anchor) < 0.5
+  if (!home) return { target: anchor, side: -side, restMs: 900 + rng() * 1400 }
+  // at a screen edge there is no room on one side: step to the other
+  let out = clampX(anchor + side * step, width, spriteWidth)
+  if (Math.abs(out - anchor) < 1) {
+    side = -side
+    out = clampX(anchor + side * step, width, spriteWidth)
+  }
+  return { target: out, side, restMs: 500 + rng() * 700 }
+}
+
 // Move `x` toward `target` by `dtMs` of walking. dir is -1 (left) or 1 (right); arrived once it gets there.
 export function stepX(x, target, dtMs, speed = WALK_SPEED) {
   const gap = target - x

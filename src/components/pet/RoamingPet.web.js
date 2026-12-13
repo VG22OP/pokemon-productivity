@@ -13,7 +13,8 @@ import { useLayout } from '../../hooks/useLayout'
 import { useGame } from '../../store/game'
 import { sprite } from '../../data/sprites'
 import { spriteSize } from '../pokemon/PokemonSprite'
-import { poseFor, walksIn, nextMove, stepX, clampX, attackDir } from '../../logic/pet'
+import { poseFor, walksIn, nextMove, stepX, clampX, attackDir, standByMove, standByStep, STANDBY_SPEED } from '../../logic/pet'
+import { usePetStandBy, savedStandBy } from './usePetStandBy'
 import { megaStatus } from '../../logic/rules'
 import { PetAttack, bandFor, ATTACK_MS } from './PetAttack'
 import { usePetDrag, playOnce, savedLift, HOP } from './usePetDrag'
@@ -48,7 +49,9 @@ const CSS = `
 @keyframes pet-recall{0%{transform:scale(1)}30%{transform:scale(1.06,0.94)}100%{transform:scale(0)}}
 @keyframes pet-recall-glow{0%{filter:none}40%,100%{filter:brightness(0) invert(1) sepia(1) saturate(30) hue-rotate(-35deg)}}
 @keyframes pet-flash{0%{transform:scale(0.2);opacity:0.9}100%{transform:scale(1.9);opacity:0}}
-@media (prefers-reduced-motion: reduce){.pet-body,.pet-pop,.pet-glow,.pet-flash{animation:none!important}}`
+@keyframes pet-spot-grow{0%{transform:scaleX(0.2)}70%{transform:scaleX(1.12)}100%{transform:scaleX(1)}}
+@keyframes pet-spot-glow{0%{opacity:0}30%{opacity:0.9}100%{opacity:0.45}}
+@media (prefers-reduced-motion: reduce){.pet-body,.pet-pop,.pet-glow,.pet-flash,.pet-spot{animation:none!important}}`
 
 // Coming out of the Poké Ball and going back in: three parts on their own clocks (size, light, flash ring).
 // thrown: the Poké Ball button was used, so BallThrow.js draws the ball: the pet waits for the ball to open
@@ -83,7 +86,8 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
   const facing = useRef(null) // the wrapper flipped to face the way it walks
   // lift: px above the lowest line, where it was last put down (remembered on this screen)
   const walk = useRef(null)
-  if (!walk.current) walk.current = { x: 40, lift: savedLift(), dragging: false, target: 40, dir: 1, restUntil: 0, hopAt: 0 }
+  // standBy / anchor / side: planted in one spot, pacing a step out and back (usePetStandBy)
+  if (!walk.current) walk.current = { x: 40, lift: savedLift(), dragging: false, target: 40, dir: 1, restUntil: 0, hopAt: 0, standBy: savedStandBy(), anchor: 40, side: 1 }
 
   useEffect(() => {
     if (document.getElementById(STYLE_ID)) return
@@ -143,6 +147,7 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
 
   const tap = usePetTap({ type: line?.type, id: spriteId, body, idle, busy: !!attack, onSpecial: startAttack })
   const drag = usePetDrag({ walk, body, size, bottom: ground, idle, onTap: tap.onTap })
+  const { standBy, onContextMenu } = usePetStandBy({ walk, body, idle })
 
   // a change made now is heard: its cry as it comes out, the ball's click as it goes back
   useEffect(() => {
@@ -169,13 +174,20 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
     }
     const walkOn = (now, dt, width) => {
       if (now >= w.restUntil) {
-        const s = stepX(w.x, w.target, dt)
+        const s = stepX(w.x, w.target, dt, w.standBy ? STANDBY_SPEED : undefined)
         w.x = s.x
         w.dir = s.dir
         if (s.arrived) {
-          const next = nextMove(Math.random, w.x, width, size.width)
-          w.target = next.target
-          w.restUntil = now + next.restMs
+          if (w.standBy) {
+            const next = standByMove(Math.random, w.x, w.anchor, w.side, standByStep(size.width), width, size.width)
+            w.target = next.target
+            w.side = next.side
+            w.restUntil = now + next.restMs
+          } else {
+            const next = nextMove(Math.random, w.x, width, size.width)
+            w.target = next.target
+            w.restUntil = now + next.restMs
+          }
         }
       }
       if (now >= w.hopAt) {
@@ -191,7 +203,10 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
         // stay on screen after the window is resized
         w.x = clampX(w.x, width, size.width)
         w.lift = Math.min(w.lift, Math.max(0, window.innerHeight - ground - size.height))
+        w.anchor = clampX(w.anchor, width, size.width)
         if (walksIn(pose) && !still) walkOn(now, dt, width)
+      } else {
+        w.anchor = w.x // carried while standing by: it is planted again where it is put down
       }
       place()
       // the desktop shell takes clicks only over the pet (services/desktopShell.js)
@@ -244,6 +259,13 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
           <Aura size={Math.max(size.width, size.height) * 1.25} color={h.accent} />
         </View>
       )}
+      {/* standing by: a small spot under its feet shows it is planted; it grows out and then dims, on two clocks */}
+      {standBy && !inBall && presence !== 'leaving' && (
+        <div
+          className="pet-spot"
+          style={{ position: 'absolute', left: size.width * 0.15, bottom: -4, width: size.width * 0.7, height: 8, borderRadius: '50%', border: `2px solid ${h.accent}`, opacity: 0.45, pointerEvents: 'none', animation: 'pet-spot-grow 320ms cubic-bezier(.3,.7,.4,1) both, pet-spot-glow 900ms ease-out both' }}
+        />
+      )}
       {/* the Poké Ball's flash, as it comes out or goes back */}
       {fx.flash && (
         <div
@@ -259,8 +281,9 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
             <div
               ref={body}
               className="pet-body"
-              title={`${name}: drag to move`}
+              title={`${name}: drag to move · right-click to ${standBy ? 'let it roam' : 'stand by'}`}
               {...drag}
+              onContextMenu={onContextMenu}
               style={{ width: '100%', height: '100%', animation: idle, transformOrigin: '50% 100%', pointerEvents: presence === 'leaving' ? 'none' : 'auto', cursor: 'grab', touchAction: 'none', userSelect: 'none' }}
             >
               {/* the body's own reaction to a tap (shake, stomp, fade...), layered on the hop */}

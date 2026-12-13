@@ -146,7 +146,7 @@ export function BallOut({ from, to, onEnd }) {
           <div ref={spin} style={centred(R * 2)}>
             <div ref={grow} style={{ width: '100%', height: '100%', transform: `scale(${ON_BUTTON})` }}>
               <div ref={squash} style={{ width: '100%', height: '100%', transformOrigin: '50% 100%' }}>
-                <PokeBall size={R * 2} />
+                <PokeBall size={R * 2} light />
               </div>
             </div>
           </div>

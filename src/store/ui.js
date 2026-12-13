@@ -5,7 +5,7 @@ import { create } from 'zustand'
 // heldXp: EXP already saved but not yet shown, so the bar fills after the attack instead of before it.
 // ending: the session that just ended, shown full-screen by the Session-End Stage until dismissed.
 // trainer: the leaderboard entry open in the trainer sheet.
-const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false, alarm: null, ending: null, trainer: null })
+const initialUi = () => ({ music: false, toasts: [], attackKey: 0, levelKey: 0, reactKey: 0, heldXp: 0, active: null, queue: [], choosing: false, settings: false, friends: false, dexEntry: null, avatarPicker: false, alarm: null, ending: null, trainer: null, shortcuts: false })
 
 export const useUi = create(initialUi)
 
@@ -14,9 +14,11 @@ const get = useUi.getState
 let pending = null
 
 // ---- toasts ----
-export function toast(text) {
+// options (all optional): icon, an Ionicons name in place of the small square; action, { label, run } for one
+// button on the toast (it then stays longer and can be clicked); hold, ms on screen before it sinks away.
+export function toast(text, options = {}) {
   const id = `${Date.now()}-${Math.random()}`
-  set({ toasts: [...get().toasts.slice(-2), { id, text }] }) // at most 3 on screen
+  set({ toasts: [...get().toasts.slice(-2), { id, text, ...options }] }) // at most 3 on screen
 }
 export const dismissToast = (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) })
 
@@ -78,6 +80,10 @@ export const closeDexEntry = () => set({ dexEntry: null })
 
 export const openAvatarPicker = () => set({ avatarPicker: true })
 export const closeAvatarPicker = () => set({ avatarPicker: false })
+
+// ---- keyboard shortcuts sheet (components/ShortcutsSheet.js; computers only) ----
+export const openShortcuts = () => set({ shortcuts: true })
+export const closeShortcuts = () => set({ shortcuts: false })
 
 // ---- friends page (opened from Ranks) ----
 export const openFriends = () => set({ friends: true })

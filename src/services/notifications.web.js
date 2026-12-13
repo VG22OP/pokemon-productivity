@@ -7,7 +7,8 @@ import { alertPlan, wakeDelay } from '../logic/alerts'
 // (Chrome's intensive throttling), so the session could end a minute late and complete silently as stale.
 // Instead, whenever the timer changes this file sets ONE single-shot timer for the session's exact end
 // (single-shot timers are not slowed that far). When it fires it:
-//   1. shows a system notification if the tab is hidden and the plan (logic/alerts.js alertPlan) says to alert;
+//   1. shows a system notification if the trainer is looking elsewhere (another tab, or another window on top of
+//      this one) and the plan (logic/alerts.js alertPlan) says to alert;
 //   2. finishes the session straight away (store/game.js checkTimer), so the in-app alarm rings on time.
 // While the tab is on screen the Session-End Stage and the in-app alarm are the alert, as on the phone.
 //
@@ -35,24 +36,50 @@ function closeShown() {
   shown = null
 }
 
-function show({ title, body, alarm }) {
-  if (!supported || Notification.permission !== 'granted' || !document.hidden) return
+// The trainer is looking elsewhere: another tab, another window, or the app minimised.
+const away = () => document.hidden || !document.hasFocus()
+
+function show({ title, body, alarm, tag = TAG }) {
+  if (!supported || Notification.permission !== 'granted') return false
   try {
     closeShown()
     // an alarm stays until the trainer deals with it; a plain alert may fade like any other
-    shown = new Notification(title, { body, tag: TAG, requireInteraction: alarm, icon: '/favicon.ico' })
+    shown = new Notification(title, { body, tag, requireInteraction: !!alarm, icon: '/favicon.ico' })
     shown.onclick = () => {
       window.focus()
       closeShown()
     }
+    return true
   } catch (error) {
     console.warn('PokeFocus: could not show the notification', error)
+    return false
   }
 }
 
+// ---- for Settings > On this computer and the heads-up (services/desktopAlerts.web.js) ----
+
+// Asks now; for a button press, which browsers require. Resolves to the new permissionState().
+export async function requestNotifications() {
+  if (!supported) return 'denied'
+  if (Notification.permission === 'default') {
+    try {
+      await Notification.requestPermission()
+    } catch (error) {
+      console.warn('PokeFocus: notification permission request failed', error)
+    }
+  }
+  return permissionState()
+}
+
+// A notification only while the trainer is looking elsewhere: on screen, the app says it itself.
+export const notifyIfAway = (message) => away() && show(message)
+
+export const testNotification = () =>
+  show({ title: 'Notifications are on', body: 'PokeFocus will tell you here when a session ends.', tag: 'pokefocus-test' })
+
 function fire() {
   wake = null
-  if (plan) show(plan) // before finishing: finishing resets the timer, which clears the plan
+  if (plan && away()) show(plan) // before finishing: finishing resets the timer, which clears the plan
   checkTimer()
 }
 
@@ -76,4 +103,5 @@ export function initNotifications() {
   })
   // back in the tab: the notification has done its job
   document.addEventListener('visibilitychange', () => !document.hidden && closeShown())
+  window.addEventListener('focus', closeShown)
 }
