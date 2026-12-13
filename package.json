@@ -42,6 +42,9 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
+    "web:build": "expo export --platform web --output-dir web-build && node scripts/fix-web-assets.mjs web-build",
+    "web:preview": "npm run web:build && cd hosting && wrangler pages dev --port 8788",
+    "web:deploy": "npm test && npm run web:build && cd hosting && wrangler pages deploy --branch main",
     "test": "node --test --no-warnings tests/*.test.mjs",
     "desktop:web": "expo export --platform web --output-dir desktop/web",
     "desktop": "npm run desktop:web && cargo run --manifest-path desktop/src-tauri/Cargo.toml",
@@ -58,6 +61,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "~19.2.4",
     "drizzle-kit": "^0.31.11",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "^4.173.1"
   }
 }

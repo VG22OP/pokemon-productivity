@@ -1,7 +1,7 @@
 // Metro config: the dev server also proxies Neon Auth on the web origin (/neon-auth/*).
 // Why: the login cookie lives on the Neon Auth host, and a browser refuses to keep a cookie from another
 // site, so a reload would sign you out. Through this proxy the cookie belongs to the page's own origin.
-// The same rewrite must exist wherever the web build is hosted (see docs/web-and-sync-strategy.md).
+// The same rewrite must exist wherever the web build is hosted: hosting/functions/neon-auth (see hosting/README.md).
 const path = require('path')
 const { getDefaultConfig } = require('expo/metro-config')
 

@@ -18,6 +18,10 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Hosted web app (hosting/): Wrangler's local state; the export itself goes to web-build/ (above)
+hosting/.wrangler/
+.wrangler/
+
 # Desktop app (desktop/): Rust build output, the exported web app it serves, its local data
 desktop/src-tauri/target/
 desktop/src-tauri/gen/

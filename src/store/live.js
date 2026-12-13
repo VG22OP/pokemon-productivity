@@ -2,7 +2,7 @@ import { AppState, Platform } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { api } from '../services/api'
 import { useGame, onTimerAction, applyRemoteTimer, setFinishGate } from './game'
-import { pull as pullSave } from './cloudSave'
+import { pull as pullSave, noticeSaveRev } from './cloudSave'
 import { toServer, fromServer, betterClock, clockSample, shouldAdopt, pollDelay } from '../logic/live'
 
 // The timer, shared live between the trainer's devices (phone and web). The rules are in logic/live.js; this file
@@ -11,6 +11,8 @@ import { toServer, fromServer, betterClock, clockSample, shouldAdopt, pollDelay 
 //    straight away (PUT /live);
 //  - while the app is on screen it checks for the other device's presses (GET /live?since=…), every few seconds,
 //    and takes them over as a `remote` timer: shown and counted down here, but finished and rewarded by its owner;
+//  - each check also learns the cloud save's revision, so progress, settings and tasks changed on another device
+//    are fetched within one check while both stay open (store/cloudSave.js noticeSaveRev);
 //  - right after launch or coming back to the foreground, this device may not finish a session until it has
 //    checked (or a few seconds passed offline), so a phone waking up can't reward a session the web paused.
 // A web tab keeps checking while hidden (the browser slows it down), so a session it owns still ends on time.
@@ -81,6 +83,7 @@ async function check() {
     if (meta.pending) await send()
     if (meta.pending) return // still offline: never take an older write over this device's unsent press
     const res = await timed(() => api.getLive(meta.seenSeq))
+    noticeSaveRev(res.saveRev) // progress saved on another device: fetch it (older servers send none)
     if (!res.unchanged && res.live) {
       if (shouldAdopt(res.live, meta)) adopt(res.live)
       else if (res.live.seq > meta.seenSeq) saveMeta({ seenSeq: res.live.seq })

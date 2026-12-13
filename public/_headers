@@ -1,0 +1,15 @@
+# Cloudflare Pages response headers (Expo copies public/ into the web export).
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: microphone=(), geolocation=(), payment=()
+
+# Bundles and assets carry a content hash in their file name, so they never change: cache them for a year.
+# index.html keeps Pages' default (revalidate every load), so a deploy reaches everyone on their next visit.
+/_expo/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

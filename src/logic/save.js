@@ -33,6 +33,10 @@ export const initialGame = () => ({
 })
 
 // Fields that make up the trainer's cloud save (the timer and upload queue stay on the device).
+// Whether a save revision another device reported (GET /live's saveRev) means there is newer progress to fetch:
+// it is a real revision, and either this device has none yet or it is past the one this device last synced.
+export const newerSaveRev = (reported, synced) => Number.isInteger(reported) && reported > 0 && (synced == null || reported > synced)
+
 export const SYNC_KEYS = ['partner', 'companion', 'mastered', 'roster', 'dex', 'tasks', 'streak', 'daily', 'settings', 'log', 'pokemonEpoch', 'wipeEpoch', 'achievements']
 
 // The Pokémon side of a save: what a Pokémon reset clears. History (log, streak, daily, tasks) is never part of it.

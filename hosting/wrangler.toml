@@ -1,0 +1,5 @@
+# Cloudflare Pages: the PokeFocus web app (static Expo export) plus the sign-in proxy in functions/.
+# Deploy with `npm run web:deploy`; preview locally with `npm run web:preview`. See hosting/README.md.
+name = "pokefocus"
+pages_build_output_dir = "../web-build"
+compatibility_date = "2026-12-01"

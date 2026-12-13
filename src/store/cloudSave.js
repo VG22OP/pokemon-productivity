@@ -6,7 +6,7 @@ import { api } from '../services/api'
 import { useGame, resetGame } from './game'
 import { intent } from './intent'
 import { isTestMode, testModeReady } from '../dev/testMode'
-import { SYNC_KEYS, adoptFromCloud, mergeConflict, pokemonResetFrom, wipeFrom } from '../logic/save'
+import { SYNC_KEYS, adoptFromCloud, mergeConflict, pokemonResetFrom, wipeFrom, newerSaveRev } from '../logic/save'
 import { clearStudy, refreshStudy } from './study'
 
 // Cloud save: the whole game (minus the device-local timer and upload queue) lives on the
@@ -73,14 +73,29 @@ async function push() {
 }
 
 // Check whether another device saved since we last synced (tab or app comes back to the foreground). Quiet on failure.
-export async function pull() {
-  if (!active || pushing) return
-  try {
-    const { save } = await api.getSave()
-    if (save && save.rev !== meta().rev) await reconcile(save)
-  } catch {
-    // offline: the next foreground or push tries again
+let pulling = null
+export function pull() {
+  if (!active || pushing) return Promise.resolve()
+  if (!pulling) {
+    pulling = (async () => {
+      try {
+        const { save } = await api.getSave()
+        if (save && save.rev !== meta().rev) await reconcile(save)
+      } catch {
+        // offline: the next foreground, check or push tries again
+      } finally {
+        pulling = null
+      }
+    })()
   }
+  return pulling
+}
+
+// The live timer's regular check (store/live.js) reports the cloud save's revision: when another device saved
+// since this one last synced, fetch it now, so two devices left open side by side stay in step within seconds.
+// A push in flight answers for itself (a 409 brings the newer save), so it is left to finish.
+export function noticeSaveRev(rev) {
+  if (active && !pushing && newerSaveRev(rev, meta().rev)) pull()
 }
 
 // Server has something newer than our base revision.

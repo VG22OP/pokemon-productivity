@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { eq, sql } from 'drizzle-orm'
 import { db } from '../db/client'
-import { liveSessions } from '../db/schema'
+import { gameSaves, liveSessions } from '../db/schema'
 import { requireUser, type AuthVars } from '../auth'
 import { isDeviceId, parseLiveState } from '../liveRules'
 
@@ -16,12 +16,20 @@ live.use('*', requireUser)
 const view = (row: typeof liveSessions.$inferSelect) => ({ state: row.state, deviceId: row.deviceId, seq: row.seq, updatedAt: row.updatedAt })
 
 // GET /live?since=<seq> — the live timer; when it is still at `since`, only the clock (unchanged: true).
+// Every reply also carries the cloud save's revision (`saveRev`, null with no save), so a device that stays open
+// notices progress, settings or tasks changed on another device within one check and fetches them, instead of
+// only when it next comes to the foreground.
 live.get('/', async (c) => {
+  const userId = c.get('userId')!
   const since = Number(c.req.query('since'))
-  const [row] = await db.select().from(liveSessions).where(eq(liveSessions.userId, c.get('userId')!)).limit(1)
+  const [[row], [save]] = await Promise.all([
+    db.select().from(liveSessions).where(eq(liveSessions.userId, userId)).limit(1),
+    db.select({ rev: gameSaves.rev }).from(gameSaves).where(eq(gameSaves.userId, userId)).limit(1),
+  ])
   const now = Date.now()
-  if (row && Number.isInteger(since) && row.seq === since) return c.json({ unchanged: true, now })
-  return c.json({ live: row ? view(row) : null, now })
+  const saveRev = save?.rev ?? null
+  if (row && Number.isInteger(since) && row.seq === since) return c.json({ unchanged: true, now, saveRev })
+  return c.json({ live: row ? view(row) : null, now, saveRev })
 })
 
 // PUT { state, deviceId } — this device acted on the timer. Returns the new seq.

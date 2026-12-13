@@ -3,7 +3,8 @@
 // (NEON_AUTH_BASE_URL, NEON_FUNCTION_API_BASE_URL in .env.local).
 const NATIVE_AUTH_URL = 'https://ep-long-butterfly-b5pnws18.neonauth.c-7.us-east-2.aws.neon.tech/neondb/auth'
 // On the web the page talks to its own origin, which forwards to Neon Auth (metro.config.js in development; the
-// desktop app's own server, desktop/src-tauri/src/server.rs), so the login cookie is first-party and survives a
+// hosted site's Pages Function, hosting/functions; the desktop app's own server, desktop/src-tauri/src/server.rs),
+// so the login cookie is first-party and survives a
 // reload. The proxy sets the trusted Origin itself.
 export const AUTH_URL = typeof document !== 'undefined' ? `${window.location.origin}/neon-auth/neondb/auth` : NATIVE_AUTH_URL
 // The desktop pet (desktop/: the Tauri app) opens the web app with ?mode=pet: only the partner is drawn, on a

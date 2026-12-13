@@ -301,3 +301,13 @@ test('merging is repeatable', () => {
   assert.deepEqual(mergeConflict(once, b), once)
   assert.deepEqual(mergeConflict(once, a), once)
 })
+
+test('a reported save revision is fetched only when it is newer than the one this device synced', async () => {
+  const { newerSaveRev } = await import('../src/logic/save.js')
+  assert.equal(newerSaveRev(5, 4), true)
+  assert.equal(newerSaveRev(3, null), true) // nothing synced here yet
+  assert.equal(newerSaveRev(4, 4), false) // this device's own push
+  assert.equal(newerSaveRev(3, 4), false) // an older reply, overtaken by this device's push
+  assert.equal(newerSaveRev(null, 4), false) // no save yet, or an older server that sends none
+  assert.equal(newerSaveRev(undefined, null), false)
+})
