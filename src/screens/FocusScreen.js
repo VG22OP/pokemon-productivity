@@ -159,7 +159,7 @@ export function FocusScreen() {
         {mega.capable && mega.atFinalForm && !mega.active && (
           <Reveal index={1}>
             <AppText role="caption" tone="ink2" style={{ textAlign: 'center' }}>
-              {`${mega.name} awaits. It Mega Evolves on its own at Lv${mega.requiredLevel} · ${mega.expToGo} EXP to go`}
+              {`${mega.name} awaits. It ${mega.kind.verb} on its own at Lv${mega.requiredLevel} · ${mega.expToGo} EXP to go`}
             </AppText>
           </Reveal>
         )}

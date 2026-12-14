@@ -53,6 +53,8 @@ export const MODES = {
 // `mega`. Three-stage lines evolve at Lv5 and Lv12, two-stage lines at Lv10; Mega Evolution is
 // never a normal stage: it needs the final stage and MEGA_LEVEL.
 //   stages / stageNames: the normal evolutions · ids / names: every form a trainer can see, Mega last
+// `mega` is the line's special final form, whatever its kind (FORM_KINDS): a Mega Evolution, or Greninja's Bond
+// Evolution into Ash-Greninja. Both are reached the same way (final form + MEGA_LEVEL); only the wording differs.
 const line = (group, index, type, stages, stageNames, mega = null) => ({
   key: `${group}-${index}`,
   region: group,
@@ -63,7 +65,7 @@ const line = (group, index, type, stages, stageNames, mega = null) => ({
   // three-stage lines evolve at Lv5 and Lv12, two-stage at Lv10; a one-stage line (a lone
   // evolved form such as Gallade) has no normal evolutions - it starts final and only Mega Evolves
   evolve: stages.length === 3 ? [5, 12] : stages.length === 2 ? [10] : [],
-  mega: mega && { ...mega, level: MEGA_LEVEL },
+  mega: mega && { kind: 'mega', ...mega, level: MEGA_LEVEL },
   ids: mega ? [...stages, mega.id] : stages,
   names: mega ? [...stageNames, mega.name] : stageNames,
 })
@@ -75,6 +77,14 @@ export const stageFor = (level, line) => {
 }
 export const isFinalNormal = (level, line) => line.evolve.filter((l) => level >= l).length === line.stages.length - 1
 export const isMegaForm = (line, stage) => !!line.mega && stage >= line.stages.length
+
+// How each kind of special final form is named in the app.
+export const FORM_KINDS = {
+  mega: { short: 'Mega', noun: 'Mega Evolution', verb: 'Mega Evolves', past: 'Mega Evolved' },
+  bond: { short: 'Bond', noun: 'Bond Evolution', verb: 'Bond Evolves', past: 'Bond Evolved' },
+}
+// The naming for a line's special form, or null when it has none.
+export const formKind = (line) => (line?.mega ? FORM_KINDS[line.mega.kind] : null)
 
 export const REGIONS = [
   {
@@ -128,7 +138,7 @@ export const REGIONS = [
     starters: [
       line('kalos', 0, 'grass', [650, 651, 652], ['Chespin', 'Quilladin', 'Chesnaught']),
       line('kalos', 1, 'fire', [653, 654, 655], ['Fennekin', 'Braixen', 'Delphox']),
-      line('kalos', 2, 'water', [656, 657, 658], ['Froakie', 'Frogadier', 'Greninja']),
+      line('kalos', 2, 'water', [656, 657, 658], ['Froakie', 'Frogadier', 'Greninja'], { id: 10117, name: 'Ash-Greninja', kind: 'bond' }),
     ],
   },
   {
@@ -225,7 +235,7 @@ export const regionTotal = (region) => region.starters.reduce((n, l) => n + l.id
 // Every species by id: its line, stage within the line, name and type.
 const SPECIES = Object.fromEntries(
   REGIONS.flatMap((r) =>
-    r.starters.flatMap((l) => l.ids.map((id, stage) => [id, { id, line: l, stage, name: l.names[stage], type: l.type, mega: isMegaForm(l, stage) }])),
+    r.starters.flatMap((l) => l.ids.map((id, stage) => [id, { id, line: l, stage, name: l.names[stage], type: l.type, special: isMegaForm(l, stage), mega: isMegaForm(l, stage) && l.mega.kind === 'mega' }])),
   ),
 )
 export const species = (id) => SPECIES[id] ?? null

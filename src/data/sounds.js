@@ -184,6 +184,7 @@ export const CRIES = {
   10072: require('../../assets/cries/10072.mp3'),
   10073: require('../../assets/cries/10073.mp3'),
   10089: require('../../assets/cries/10089.mp3'),
+  10117: require('../../assets/cries/658.mp3'), // Ash-Greninja shares Greninja's cry
 }
 
 // The end-of-session alarm (original, generated). Kept apart from SFX: it loops and is not preloaded.

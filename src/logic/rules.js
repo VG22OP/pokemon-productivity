@@ -2,7 +2,7 @@
 // tests/rules.test.mjs checks them. Keeping the arithmetic here is what makes "exactly once"
 // checkable: every function takes the state it needs and returns the new values.
 import {
-  questXp, XP_PER_LEVEL, MASTER_LEVEL, MEGA_LEVEL, MAX_ACTIVE_TASKS, getLine, lineByKey, species, levelFor, stageFor, isFinalNormal, focusXp, streakBonus,
+  questXp, XP_PER_LEVEL, MASTER_LEVEL, MEGA_LEVEL, formKind, MAX_ACTIVE_TASKS, getLine, lineByKey, species, levelFor, stageFor, isFinalNormal, focusXp, streakBonus,
 } from '../data/pokemon.js'
 
 export const lineKeyOf = (partner) => (partner ? `${partner.region}-${partner.index}` : null)
@@ -68,12 +68,14 @@ export function newStartersLeft(state) {
 // switches to the Mega form on its own once the final normal form reaches MEGA_LEVEL.
 //   capable: the line has a canonical Mega form · atFinalForm: on its last normal evolution
 //   active: already Mega · expToGo: EXP still needed for the Mega level (0 when reached)
+//   kind: how the special form is named (FORM_KINDS: Mega Evolution, or Greninja's Bond Evolution)
 export function megaStatus(partner) {
   const line = partner ? getLine(partner.region, partner.index) : null
   const level = levelFor(partner?.xp ?? 0)
-  if (!line?.mega) return { capable: false, name: null, level, requiredLevel: MEGA_LEVEL, atFinalForm: false, active: false, expToGo: 0 }
+  if (!line?.mega) return { capable: false, kind: null, name: null, level, requiredLevel: MEGA_LEVEL, atFinalForm: false, active: false, expToGo: 0 }
   return {
     capable: true,
+    kind: formKind(line),
     name: line.mega.name,
     level,
     requiredLevel: MEGA_LEVEL,

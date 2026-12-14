@@ -55,3 +55,6 @@ release/
 /ios
 /android
 .neon
+
+# startup folder
+startup/

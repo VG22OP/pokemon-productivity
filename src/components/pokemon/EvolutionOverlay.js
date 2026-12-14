@@ -5,6 +5,7 @@ import { finishMoment } from '../../store/ui'
 import { useDerived } from '../../store/game'
 import { useTheme } from '../../theme/ThemeContext'
 import { motion } from '../../theme/tokens'
+import { isMegaForm, formKind, FORM_KINDS } from '../../data/pokemon'
 import { playSfx, stopSfx, playCry } from '../../services/audio'
 import { feedback } from '../../services/feedback'
 import { Button } from '../ui/Button'
@@ -23,6 +24,8 @@ export function EvolutionOverlay({ from, to }) {
   const { line } = useDerived()
   const { habitatOf } = useTheme()
   const h = habitatOf(line.type)
+  // reaching the special final form: named for its kind (Mega Evolved, Bond Evolved)
+  const special = isMegaForm(line, to) ? formKind(line) : null
   const [done, setDone] = useState(false)
   const [showNew, setShowNew] = useState(false)
   const fade = useRef(new Animated.Value(0)).current
@@ -87,6 +90,8 @@ export function EvolutionOverlay({ from, to }) {
         {!done && <Sparkles mode="twinkle" count={8} radius={150} color="rgba(255,255,255,0.9)" />}
         {done && <Sparkles count={18} radius={140} color={h.accent} />}
         {done && <Sparkles count={10} radius={110} color="#FFFFFF" playKey={1} />}
+        {/* Bond Evolution: a wider third ring, like the water swirling up around Ash-Greninja */}
+        {done && special === FORM_KINDS.bond && <Sparkles count={16} radius={190} color={h.accent} playKey={2} />}
         <Animated.View style={done ? { transform: [{ scale: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }) }] } : null}>
           <PokemonSprite id={line.ids[showNew ? to : from]} fit={220} maxScale={2.6} grow centered tint={done ? undefined : '#FFFFFF'} />
         </Animated.View>
@@ -96,9 +101,9 @@ export function EvolutionOverlay({ from, to }) {
         {done ? (
           <OverlayTitle
             key="done"
-            kicker={line.mega && to >= line.stages.length ? 'Mega Evolved' : 'Evolved'}
+            kicker={special ? special.past : 'Evolved'}
             title={line.names[to]}
-            caption={line.mega && to >= line.stages.length ? `${line.names[from]} Mega Evolved into ${line.names[to]}` : `${line.names[from]} evolved into ${line.names[to]}`}
+            caption={`${line.names[from]} ${special ? special.past : 'evolved'} into ${line.names[to]}`}
             chipColor={h.accent}
             chipText="#FFFFFF"
           />

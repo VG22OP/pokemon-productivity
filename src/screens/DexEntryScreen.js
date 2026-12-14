@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShallow } from 'zustand/react/shallow'
-import { getLine, species } from '../data/pokemon'
+import { getLine, species, formKind } from '../data/pokemon'
 import { lineKeyOf, lineStanding } from '../logic/rules'
 import { moveFor } from '../data/moves'
 import { dexNumber } from '../data/sprites'
@@ -153,7 +153,7 @@ function Content({ entry }) {
         </View>
 
         <View style={[styles.facts, { borderColor: c.lineStrong }]}>
-          <Fact label="Stage" value={entry.mega ? 'Mega' : `${entry.stage + 1} of ${entry.line.stages.length}`} />
+          <Fact label="Stage" value={entry.special ? formKind(entry.line).short : `${entry.stage + 1} of ${entry.line.stages.length}`} />
           <Fact label="Move" value={move} />
           <Fact label="Role" value={isPartnerLine ? 'Your partner' : isCompanion ? 'Companion' : 'Registered'} />
         </View>

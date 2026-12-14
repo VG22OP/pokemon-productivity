@@ -112,8 +112,8 @@ export function megaReport() {
   if (!partner) return 'No partner chosen.'
   const line = getLine(partner.region, partner.index)
   const m = megaStatus(partner)
-  if (!m.capable) return `${line.names[0]} line has no Mega form.`
-  if (m.active) return `Mega active: ${m.name}. ${m.name} is ${get().dex[line.mega.id] ? '' : 'NOT '}registered in the Pokédex.`
+  if (!m.capable) return `${line.names[0]} line has no Mega or Bond form.`
+  if (m.active) return `${m.kind.short} active: ${m.name}. ${m.name} is ${get().dex[line.mega.id] ? '' : 'NOT '}registered in the Pokédex.`
   if (!m.atFinalForm) return `${m.name} needs the final form first (Lv${line.evolve.at(-1)}). Now Lv${m.level}.`
   return `Final form reached. ${m.name} comes automatically at Lv${m.requiredLevel}: ${m.expToGo} EXP to go (Lv${m.level} now).`
 }

@@ -158,6 +158,7 @@ const sprites = {
   10072: { src: require('../../assets/pokemon/anim/10072.gif'), w: 126, h: 123, dex: 208, c: [0.488, 0.536], sleep: require('../../assets/pokemon/sleep/10072.png') }, // Mega Steelix
   10073: { src: require('../../assets/pokemon/anim/10073.gif'), w: 175, h: 60, dex: 18, c: [0.508, 0.573], sleep: require('../../assets/pokemon/sleep/10073.png') }, // Mega Pidgeot
   10089: { src: require('../../assets/pokemon/anim/10089.gif'), w: 217, h: 71, dex: 373, c: [0.586, 0.508], sleep: require('../../assets/pokemon/sleep/10089.png') }, // Mega Salamence
+  10117: { src: require('../../assets/pokemon/anim/10117.gif'), w: 82, h: 90, dex: 658, c: [0.508, 0.493], sleep: require('../../assets/pokemon/sleep/10117.png') }, // Ash-Greninja (Bond Evolution)
 }
 
 export const sprite = (id) => sprites[id]
