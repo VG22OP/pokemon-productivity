@@ -42,6 +42,7 @@ export function usePetStandBy({ walk, body, idle }) {
       w.side = w.dir
       w.target = w.x
       w.restUntil = performance.now() + 700 // it takes a beat before the new way of moving
+      w.wake?.()
       saveStandBy(on)
       setStandBy(on)
       feedback.select()

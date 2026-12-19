@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  REGIONS, species, stageFor, getLine, lineByKey, isRegionLocked, isFinalNormal, MEGA_LEVEL, MASTER_LEVEL, ALL_SPECIES_IDS, DEX_TOTAL, levelFor, XP_PER_LEVEL,
+  REGIONS, species, stageFor, getLine, lineByKey, isRegionLocked, isFinalNormal, MEGA_LEVEL, MASTER_LEVEL, ALL_SPECIES_IDS, DEX_TOTAL, levelFor, XP_PER_LEVEL, FORM_KINDS, formKind,
 } from '../src/data/pokemon.js'
 
 const lines = REGIONS.flatMap((r) => r.starters)
@@ -118,7 +118,7 @@ test('normal evolution happens at Lv5 and Lv12 (three stages) or Lv10 (two stage
   assert.deepEqual([9, 10, 12, 16].map((lv) => stageFor(lv, two)), [0, 1, 1, 1])
 })
 
-test('Mega Evolution is separate: Lv32, final stage only, never a normal stage', () => {
+test('a special final form (Mega or Bond) is separate: Lv32, final stage only, never a normal stage', () => {
   for (const l of lines) {
     if (!l.mega) continue
     assert.ok(!l.stages.includes(l.mega.id), `${l.mega.name} is not a normal stage`)
@@ -126,7 +126,9 @@ test('Mega Evolution is separate: Lv32, final stage only, never a normal stage',
     assert.equal(stageFor(MEGA_LEVEL - 1, l), l.stages.length - 1, `${l.mega.name} must wait for Lv${MEGA_LEVEL}`)
     assert.equal(stageFor(MEGA_LEVEL, l), l.stages.length, `${l.mega.name} unlocks at Lv${MEGA_LEVEL}`)
     assert.equal(l.ids.at(-1), l.mega.id)
-    assert.ok(species(l.mega.id).mega)
+    assert.ok(species(l.mega.id).special)
+    assert.equal(species(l.mega.id).mega, l.mega.kind === 'mega', `${l.mega.name}: only a Mega counts as a Mega`)
+    assert.ok(formKind(l), `${l.mega.name} has a known kind`)
   }
   // species without a canonical Mega form never get one
   for (const name of ['Pikachu', 'Dratini', 'Starly', 'Chikorita', 'Tepig', 'Piplup']) {
@@ -144,6 +146,16 @@ test('Mega Steelix keeps its place: Steelix until Lv32, Mega Steelix after', () 
   assert.equal(onix.names[stageFor(32, onix)], 'Mega Steelix')
 })
 
+test('the Bond form is named as a Bond Evolution and is not counted as a Mega', () => {
+  const bond = lines.filter((l) => l.mega?.kind === 'bond')
+  assert.deepEqual(bond.map((l) => l.mega.id), [10117])
+  assert.equal(formKind(bond[0]), FORM_KINDS.bond)
+  assert.equal(species(10117).special, true)
+  assert.equal(species(10117).mega, false)
+  assert.equal(formKind(byFirst('Charmander')), FORM_KINDS.mega)
+  assert.equal(formKind(byFirst('Chikorita')), null)
+})
+
 test('no starter is locked: every region and line is open from the first launch', () => {
   const fresh = { partner: null, roster: {}, mastered: [] }
   assert.equal(REGIONS.length >= 13, true)
@@ -151,15 +163,19 @@ test('no starter is locked: every region and line is open from the first launch'
   assert.equal(MASTER_LEVEL, 16)
 })
 
+// Forms that use another form's cry instead of a file of their own.
+const SHARED_CRIES = { 10117: 658 }
+
 test('every species has its sprite, cry and sleeping sprite on disk and registered', () => {
   const sprites = readFileSync(new URL('../src/data/sprites.js', import.meta.url), 'utf8')
   const sounds = readFileSync(new URL('../src/data/sounds.js', import.meta.url), 'utf8')
   for (const id of ALL_SPECIES_IDS) {
-    for (const file of [`assets/pokemon/anim/${id}.gif`, `assets/cries/${id}.mp3`, `assets/pokemon/sleep/${id}.png`]) {
+    const cry = SHARED_CRIES[id] ?? id
+    for (const file of [`assets/pokemon/anim/${id}.gif`, `assets/cries/${cry}.mp3`, `assets/pokemon/sleep/${id}.png`]) {
       assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `${file} missing`)
     }
     assert.ok(new RegExp(`^\\s+${id}: \\{ src: require\\('../../assets/pokemon/anim/${id}\\.gif'\\)`, 'm').test(sprites), `sprites.js lacks ${id}`)
     assert.ok(new RegExp(`sleep: require\\('../../assets/pokemon/sleep/${id}\\.png'\\)`).test(sprites.split('\n').find((l) => l.includes(`  ${id}: {`))), `sleep sprite not wired for ${id}`)
-    assert.ok(sounds.includes(`${id}: require('../../assets/cries/${id}.mp3')`), `sounds.js lacks cry ${id}`)
+    assert.ok(sounds.includes(`${id}: require('../../assets/cries/${cry}.mp3')`), `sounds.js lacks cry ${id}`)
   }
 })

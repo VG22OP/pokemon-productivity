@@ -50,6 +50,7 @@ export function usePetDrag({ walk, body, size, bottom, idle, onTap }) {
 
   const pickUp = () => {
     walk.current.dragging = true
+    walk.current.wake?.()
     const b = body.current
     if (!b) return
     b.style.transformOrigin = '50% 12%' // it hangs from where it was picked up

@@ -14,6 +14,7 @@
 //   petReturned()         the return animation finished: the shell closes the pet's window to free its memory
 //   setSession(session)   the session this window is timing (logic/desktopAlerts.js shellSession) or null: the
 //                         shell counts it down in the tray and, at its end, reopens or raises the window to ring
+//   onView(fn)            where the app window is: 'front' (in use), 'back' (in view behind another), 'covered'
 
 const shell = () => (typeof window !== 'undefined' ? window.pokefocusDesktop : undefined)
 
@@ -39,6 +40,8 @@ export function setPetRect(rect, force = false) {
 }
 
 export const setInteractive = (on) => shell()?.setInteractive?.(on)
+
+export const onView = (fn) => shell()?.onView?.(fn)
 
 export const petReturned = () => shell()?.petReturned?.()
 

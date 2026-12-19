@@ -2632,7 +2632,7 @@ dependencies = [
 
 [[package]]
 name = "pokefocus-desktop"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "native-tls",
  "serde",
@@ -2644,6 +2644,7 @@ dependencies = [
  "ureq",
  "webview2-com",
  "windows-core",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

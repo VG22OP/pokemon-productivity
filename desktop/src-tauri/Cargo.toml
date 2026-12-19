@@ -1,6 +1,6 @@
 [package]
 name = "pokefocus-desktop"
-version = "0.2.1"
+version = "0.2.2"
 description = "PokeFocus for the desktop: the app, and your partner roaming the screen"
 edition = "2021"
 
@@ -24,6 +24,8 @@ webview2-com = "0.39"
 # for COM's cast() to the newer WebView2 interface that lowers memory use while minimised (main.rs); same version
 # webview2-com uses, so nothing new is downloaded
 windows-core = "0.62"
+# is the app window completely behind another one (covered.rs); same version Tauri already uses
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 # `cargo build --release` with this feature makes the shipped app (tauri's production mode)

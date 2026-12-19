@@ -39,6 +39,14 @@ export function standByMove(rng, x, anchor, side, step, width, spriteWidth) {
   return { target: out, side, restMs: 500 + rng() * 700 }
 }
 
+// How long the pet's frame loop can sleep when nothing about it is moving: until its next walk or hop, whichever is
+// first. 0 while it walks or is carried. `walks`: it may walk at all now (not napping).
+export function petIdleMs({ dragging, restUntil, hopAt }, now, walks) {
+  if (dragging) return 0
+  if (!walks) return Infinity
+  return Math.max(0, Math.min(restUntil, hopAt) - now)
+}
+
 // Move `x` toward `target` by `dtMs` of walking. dir is -1 (left) or 1 (right); arrived once it gets there.
 export function stepX(x, target, dtMs, speed = WALK_SPEED) {
   const gap = target - x

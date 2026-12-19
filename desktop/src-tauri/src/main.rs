@@ -6,6 +6,7 @@
 //!    pet's window is created when the pet is taken out of its Poké Ball and closed when it goes back in. With
 //!    both closed, only this small process and its tray icon remain. A session still running then is kept here
 //!    as just its end time: the tray counts it down and, when it ends, the window is reopened to ring the alarm.
+//!  * a window completely behind another one is told so (covered.rs) and all but stops drawing;
 //!  * a minimised window's page is paused and asked to keep its memory low (pause_while_minimised).
 //!
 //! Two windows, loading the web app from the local server:
@@ -20,6 +21,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod covered;
 mod cursor;
 mod server;
 
@@ -198,8 +201,12 @@ fn open_app(app: &AppHandle) {
         .additional_browser_args(BROWSER_ARGS)
         .initialization_script(BRIDGE)
         .build();
-    if let Err(e) = built {
-        eprintln!("[app] could not open the PokeFocus window: {e}");
+    match built {
+        #[cfg(windows)]
+        Ok(_) => covered::watch(app.clone()),
+        #[cfg(not(windows))]
+        Ok(_) => {}
+        Err(e) => eprintln!("[app] could not open the PokeFocus window: {e}"),
     }
 }
 

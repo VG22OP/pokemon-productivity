@@ -1,3 +1,4 @@
+import './src/services/framePace'; // first: paces animation frames before anything asks for one
 import { registerRootComponent } from 'expo';
 
 import App from './App';

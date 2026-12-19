@@ -44,6 +44,8 @@
     getPetScale: () => invoke('get_pet_scale'),
     setPetScale: (scale) => send('set_pet_scale', { scale: Number(scale) }),
     onPetScale: (fn) => subscribe('pet-scale', fn),
+    // where the app window is: 'front' (in use), 'back' (in view behind another) or 'covered' (covered.rs)
+    onView: (fn) => subscribe('view', (view) => fn(String(view))),
     petReturned: () => send('pet_returned'),
     // the session this page is timing, for the tray and the shell's wake at its end; null for none
     setSession: (session) => send('set_session', { session: session ?? null }),

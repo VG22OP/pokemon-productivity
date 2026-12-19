@@ -13,7 +13,7 @@ import { useLayout } from '../../hooks/useLayout'
 import { useGame } from '../../store/game'
 import { sprite } from '../../data/sprites'
 import { spriteSize } from '../pokemon/PokemonSprite'
-import { poseFor, walksIn, nextMove, stepX, clampX, attackDir, standByMove, standByStep, STANDBY_SPEED } from '../../logic/pet'
+import { poseFor, walksIn, nextMove, stepX, clampX, attackDir, standByMove, standByStep, STANDBY_SPEED, petIdleMs } from '../../logic/pet'
 import { usePetStandBy, savedStandBy } from './usePetStandBy'
 import { megaStatus } from '../../logic/rules'
 import { PetAttack, bandFor, ATTACK_MS } from './PetAttack'
@@ -28,7 +28,9 @@ import { BallOut, BallRecall, OPEN_MS, BEAM_MS, CATCH_MS } from './BallThrow'
 //
 // Performance: position changes every frame, so it is written straight to the element's transform from a
 // requestAnimationFrame loop. React never re-renders for movement; it only renders when the species or the
-// pose changes. The loop stops while the tab is hidden, and only the sprite itself takes clicks.
+// pose changes. While it rests between walks the loop sleeps until the next one (petIdleMs); anything that moves the
+// pet from outside the loop (a drag, stand-by) calls walk.current.wake(). It also stops while the tab is hidden.
+// Only the sprite itself takes clicks.
 //
 // Motion is split into parts that run on their own clocks so it never repeats visibly:
 //   walk (JS, per frame) · rest between walks (random 1.5-5 s) · hop (random every 6-14 s) ·
@@ -65,6 +67,7 @@ function presenceFx(presence, thrown) {
     return { pop: `pet-recall 440ms cubic-bezier(.5,0,.75,0) ${wait}ms both`, glow: `pet-recall-glow 260ms ease-out ${wait}ms both`, flash: thrown ? null : 'pet-flash 400ms ease-out 120ms both' }
   return { pop: 'none', glow: 'none', flash: null }
 }
+const MIN_SLEEP_MS = 50 // shorter rests are not worth stopping the loop for
 const CRY_DELAY = 220 // ms: it calls out as it lands
 const THROW_REACH = 180 // px: how far out from the button the ball is thrown
 
@@ -166,6 +169,7 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
     const w = walk.current
     let frame = 0
     let last = performance.now()
+    let sleep = null
     const still = reducedMotion()
 
     const place = () => {
@@ -211,21 +215,30 @@ export function RoamingPet({ bottom, presence = 'here', announce = false, ball =
       place()
       // the desktop shell takes clicks only over the pet (services/desktopShell.js)
       setPetRect({ x: w.x, y: window.innerHeight - ground - size.height - w.lift, w: size.width, h: size.height })
+      const idleMs = petIdleMs(w, now, walksIn(pose) && !still)
+      if (idleMs <= MIN_SLEEP_MS) frame = requestAnimationFrame(tick)
+      else if (idleMs !== Infinity) sleep = setTimeout(wake, idleMs)
+    }
+    const stop = () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(sleep)
+    }
+    const wake = () => {
+      stop()
+      last = performance.now()
       frame = requestAnimationFrame(tick)
     }
-    const onVisibility = () => {
-      cancelAnimationFrame(frame)
-      if (!document.hidden) {
-        last = performance.now()
-        frame = requestAnimationFrame(tick)
-      }
-    }
+    const onVisibility = () => (document.hidden ? stop() : wake())
+    w.wake = wake
     w.hopAt = performance.now() + 4000
     document.addEventListener('visibilitychange', onVisibility)
-    frame = requestAnimationFrame(tick)
+    window.addEventListener('resize', wake) // keep it on screen
+    wake()
     return () => {
-      cancelAnimationFrame(frame)
+      stop()
+      w.wake = null
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('resize', wake)
       setPetRect(null, true)
     }
   }, [spriteId, pose, size.width, size.height, ground, idle])

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { standByMove, standByStep } from '../src/logic/pet.js'
+import { standByMove, standByStep, petIdleMs } from '../src/logic/pet.js'
 
 const rng = () => 0.5
 const W = 1000
@@ -30,4 +30,11 @@ test('stand-by steps to the open side at a screen edge', () => {
 test('stand-by step grows with the sprite but never below 10px', () => {
   assert.equal(standByStep(20), 10)
   assert.equal(standByStep(100), 20)
+})
+
+test('the pet loop sleeps until its next walk or hop, and never while carried or walking', () => {
+  assert.equal(petIdleMs({ dragging: false, restUntil: 3000, hopAt: 2000 }, 500, true), 1500)
+  assert.equal(petIdleMs({ dragging: false, restUntil: 400, hopAt: 2000 }, 500, true), 0)
+  assert.equal(petIdleMs({ dragging: true, restUntil: 3000, hopAt: 9000 }, 500, true), 0)
+  assert.equal(petIdleMs({ dragging: false, restUntil: 3000, hopAt: 9000 }, 500, false), Infinity)
 })

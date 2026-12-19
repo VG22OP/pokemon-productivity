@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 import { SFX, CRIES, ALARM, ALARM_TONE_SOURCES } from '../data/sounds'
 
@@ -14,7 +15,14 @@ export async function initAudio() {
   } catch (error) {
     console.warn('PokeFocus: audio mode not set', error)
   }
-  for (const [name, src] of Object.entries(SFX)) players[name] = makePlayer(src, name.startsWith('tap-') ? VOLUME.tap : VOLUME.sfx)
+  // Phones load every effect now, so the first tap answers at once. On the web each one is an audio element with its
+  // own buffers, in every window, so there they load on first use (effect()).
+  if (Platform.OS !== 'web') Object.keys(SFX).forEach(effect)
+}
+
+function effect(name) {
+  if (SFX[name]) players[name] ??= makePlayer(SFX[name], name.startsWith('tap-') ? VOLUME.tap : VOLUME.sfx)
+  return players[name]
 }
 
 function makePlayer(src, volume) {
@@ -74,7 +82,7 @@ export function stopMusic() {
   onStop?.()
 }
 
-export const playSfx = (name) => replay(players[name])
+export const playSfx = (name) => enabled && replay(effect(name))
 
 export function stopSfx(name) {
   try {
