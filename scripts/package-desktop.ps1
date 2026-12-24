@@ -27,7 +27,9 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe (Join-Path $stage 'PokeFocus.exe')
 Copy-Item $web (Join-Path $stage 'web') -Recurse
 $loader = Join-Path $target 'WebView2Loader.dll'
-if (Test-Path $loader) { Copy-Item $loader $stage }
+# The app will not start without it (Windows shows "WebView2Loader.dll was not found"), so a package without it is refused.
+if (-not (Test-Path $loader)) { throw "No WebView2Loader.dll next to the build at $loader. Run: npm run desktop:release" }
+Copy-Item $loader $stage
 
 @"
 PokeFocus $version for Windows (64-bit)
