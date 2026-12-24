@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: forwards /neon-auth/* to Neon Auth on the web app's own origin.
 // Why: the login cookie lives on the Neon Auth host, and browsers drop cookies from another site, so a reload
 // would sign you out. Through this proxy the cookie belongs to the page's own origin (first-party).
+// The phone and desktop apps sign in through it too: some networks refuse to look up Neon's own addresses.
 // It is the hosted twin of the dev proxy in metro.config.js and the desktop shell's (desktop/src-tauri/src/server.rs).
 // Unlike the dev proxy, the site is HTTPS, so Neon Auth's `__Secure-`/`__Host-` cookie names are kept as they are.
 
@@ -17,12 +18,14 @@ const toFirstPartyCookie = (line) => {
   return [pair, ...attrs.filter((attr) => KEPT_ATTRS.test(attr)), 'Path=/', 'Secure', 'SameSite=Lax'].join('; ')
 }
 
-// Only this site's own pages may use the proxy: it signs requests as the trusted app, so a page on another
-// site must not be able to drive it with the visitor's cookie.
-const fromOwnPage = (request, url) => {
+// Only PokeFocus may use the proxy: it signs requests as the trusted app, so a page on another site must not be able
+// to drive it with the visitor's cookie. That is this site's own pages, and the phone and desktop apps, which are not
+// browsers: they send the trusted origin and no Sec-Fetch-Site, a pair no browser sends.
+const fromPokeFocus = (request, url) => {
   const site = request.headers.get('sec-fetch-site')
   const origin = request.headers.get('origin')
-  return (!site || site === 'same-origin') && (!origin || origin === url.origin)
+  if (site) return site === 'same-origin' && (!origin || origin === url.origin)
+  return !origin || origin === url.origin || origin === TRUSTED_ORIGIN
 }
 
 const jsonError = (status, code, message) =>
@@ -33,7 +36,7 @@ const jsonError = (status, code, message) =>
 
 export async function onRequest({ request }) {
   const url = new URL(request.url)
-  if (!fromOwnPage(request, url)) return jsonError(403, 'FORBIDDEN_ORIGIN', 'Sign-in is only available from PokeFocus itself.')
+  if (!fromPokeFocus(request, url)) return jsonError(403, 'FORBIDDEN_ORIGIN', 'Sign-in is only available from PokeFocus itself.')
 
   const headers = new Headers({
     origin: TRUSTED_ORIGIN,

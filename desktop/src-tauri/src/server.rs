@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 pub const PORT: u16 = 47813;
-const AUTH_HOST: &str = "https://ep-long-butterfly-b5pnws18.neonauth.c-7.us-east-2.aws.neon.tech";
+/// Neon Auth, through the web app's site (hosting/functions/neon-auth): some networks refuse to look up Neon's own address.
+const AUTH_HOST: &str = "https://pokefocus-85g.pages.dev/neon-auth";
 const PREFIX: &str = "/neon-auth";
 /// The origin Neon Auth trusts for this app (registered with `neon neon-auth domain add`; src/config.js).
 const TRUSTED_ORIGIN: &str = "https://app.pokefocus.local";

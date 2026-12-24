@@ -1,4 +1,5 @@
-import { API_URL } from '../config'
+import { API_URLS } from '../config'
+import { createRoutes } from '../logic/routes'
 import { getToken } from './auth'
 
 export class ApiError extends Error {
@@ -10,6 +11,9 @@ export class ApiError extends Error {
   }
 }
 
+const viaRoutes = createRoutes(API_URLS)
+const PROXY_DOWN = 502 // the site's forwarder could not reach the API (hosting/functions/api)
+
 // Calls the PokeFocus Function. Authenticated calls carry the Neon Auth JWT; on a 401 the
 // token is re-minted once (it may have just expired) before giving up.
 async function request(path, { method = 'GET', body, auth = true } = {}, retried = false) {
@@ -17,7 +21,11 @@ async function request(path, { method = 'GET', body, auth = true } = {}, retried
   if (auth) headers.Authorization = `Bearer ${await getToken({ force: retried })}`
   let res
   try {
-    res = await fetch(`${API_URL}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
+    res = await viaRoutes(async (base) => {
+      const answer = await fetch(`${base}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
+      if (answer.status === PROXY_DOWN) throw new Error('This address can’t reach the API')
+      return answer
+    })
   } catch {
     throw new ApiError(0, 'network', 'Can’t reach the server. Check your connection.')
   }

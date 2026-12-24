@@ -1,7 +1,12 @@
 // Public endpoints for the production Neon branch (no secrets: the app authenticates with
 // Neon Auth and the API verifies every request). Values come from the `neon deploy` output
 // (NEON_AUTH_BASE_URL, NEON_FUNCTION_API_BASE_URL in .env.local).
-const NATIVE_AUTH_URL = 'https://ep-long-butterfly-b5pnws18.neonauth.c-7.us-east-2.aws.neon.tech/neondb/auth'
+// The web app's own site (hosting/). It also forwards to Neon Auth and the API, because some networks (Jio's DNS)
+// refuse to look up Neon's *.aws.neon.tech addresses.
+const SITE_URL = 'https://pokefocus-85g.pages.dev'
+// Sign-in always goes through the site, whatever the network: its cookie belongs to the address that set it, so
+// switching between addresses would sign the trainer out.
+const NATIVE_AUTH_URL = `${SITE_URL}/neon-auth/neondb/auth`
 // On the web the page talks to its own origin, which forwards to Neon Auth (metro.config.js in development; the
 // hosted site's Pages Function, hosting/functions; the desktop app's own server, desktop/src-tauri/src/server.rs),
 // so the login cookie is first-party and survives a
@@ -19,7 +24,8 @@ export const PET_BALL = PET_ARRIVING && Number.isFinite(ballCoord('bx')) && Numb
 // The app opened by the desktop shell (?shell=desktop): the pet walks on the desktop, so not inside the window too.
 export const IN_DESKTOP_SHELL = query?.get('shell') === 'desktop'
 
-export const API_URL = 'https://br-lively-cloud-b5kwt5g7-api.compute.c-7.us-east-2.aws.neon.tech'
+// The API's addresses, tried in this order (logic/routes.js): its own, then through the site.
+export const API_URLS = ['https://br-lively-cloud-b5kwt5g7-api.compute.c-7.us-east-2.aws.neon.tech', `${SITE_URL}/api`]
 
 // Neon Auth checks the Origin header (CSRF). Native apps send this trusted origin,
 // registered with: neon neon-auth domain add https://app.pokefocus.local

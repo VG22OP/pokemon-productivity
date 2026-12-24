@@ -5,7 +5,8 @@
 const path = require('path')
 const { getDefaultConfig } = require('expo/metro-config')
 
-const AUTH_HOST = 'https://ep-long-butterfly-b5pnws18.neonauth.c-7.us-east-2.aws.neon.tech'
+// Neon Auth, through the hosted site: some networks refuse to look up Neon's own address (src/config.js)
+const AUTH_HOST = 'https://pokefocus-85g.pages.dev/neon-auth'
 const PREFIX = '/neon-auth'
 const TRUSTED_ORIGIN = 'https://app.pokefocus.local' // the origin the native app sends (src/config.js)
 // Neon Auth's cookies are made for a cross-site HTTPS page: `__Secure-`/`__Host-` names, `Secure`, `SameSite=None`,

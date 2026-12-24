@@ -1,14 +1,16 @@
 # Hosting the PokeFocus web app
 
 The web app is a static Expo export served by **Cloudflare Pages**: a global CDN with no bandwidth bill, HTTPS
-and Brotli out of the box, and free for this app's size. The only server code is one Pages Function, the
-sign-in proxy. The API stays where it is (the Neon Function in `server/`), and so does the database.
+and Brotli out of the box, and free for this app's size. The only server code is two Pages Functions
+that forward to Neon: sign-in and the API. The API itself stays where it is (the Neon Function in `server/`), and so
+does the database.
 
 | Piece | Where |
 | --- | --- |
 | Static app (built into `web-build/`) | `npm run web:build`: `expo export --platform web` |
 | HTML shell, install manifest, icons, response headers | `public/` (Expo copies it into the export) |
 | Sign-in proxy, `/neon-auth/*` to Neon Auth | `hosting/functions/neon-auth/[[path]].js` |
+| API forwarder, `/api/*` to the Neon Function | `hosting/functions/api/[[path]].js` |
 | Pages project settings | `hosting/wrangler.toml` |
 
 ## Why the proxy
@@ -18,6 +20,16 @@ browsers drop it, so every reload would sign you out. The page calls its own ori
 function forwards to Neon Auth, signing requests with the trusted app origin and making the cookie first-party.
 It accepts requests only from this site's own pages. Development (`metro.config.js`) and the desktop shell
 (`desktop/src-tauri/src/server.rs`) do the same.
+
+The phone app, the desktop shell and the dev server sign in through this proxy too.
+
+## Why the API forwarder
+
+Some networks (Jio, home and mobile) refuse DNS lookups for `*.aws.neon.tech`, so the API's own address can't be
+reached there. The app tries that address first and `/api` on this site when it fails (`src/logic/routes.js`), which
+keeps most of the app's frequent polling off the Pages Functions request allowance.
+
+Deploy the site **before** shipping a phone or desktop build that relies on these.
 
 ## What makes it fast
 
@@ -31,7 +43,7 @@ It accepts requests only from this site's own pages. Development (`metro.config.
 1. Make a free Cloudflare account.
 2. `npx wrangler login` (opens the browser; the login is kept in `D:\Apps\xdg-config\.wrangler`).
 3. `npm run web:deploy`. The first run creates the `pokefocus` Pages project and prints its URL,
-   `https://pokefocus.pages.dev` if the name is free (change `name` in `wrangler.toml` if not).
+   `https://pokefocus-85g.pages.dev`. (`pokefocus.pages.dev` is someone else's site: never send anything there.)
 
 ## Every release
 

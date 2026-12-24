@@ -1,6 +1,6 @@
 [package]
 name = "pokefocus-desktop"
-version = "0.2.3"
+version = "0.2.4"
 description = "PokeFocus for the desktop: the app, and your partner roaming the screen"
 edition = "2021"
 

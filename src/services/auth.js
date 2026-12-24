@@ -16,6 +16,8 @@ const MESSAGES = {
   TOO_MANY_ATTEMPTS: 'Too many tries. Send a new code.',
 }
 
+const UNREACHABLE = 'Can’t reach the server. Check your connection and try again.'
+
 export class AuthError extends Error {
   constructor(code, message) {
     super(message)
@@ -33,10 +35,12 @@ async function call(method, path, body) {
       body: body ? JSON.stringify(body) : undefined,
     })
   } catch {
-    throw new AuthError('NETWORK', 'Can’t reach the server. Check your connection and try again.')
+    throw new AuthError('NETWORK', UNREACHABLE)
   }
   const data = await res.json().catch(() => null)
   if (!res.ok) {
+    // the forwarder answered but Neon Auth is out of reach: offline, not signed out (store/account.js bootstrap)
+    if (data?.code === 'PROXY_ERROR') throw new AuthError('NETWORK', UNREACHABLE)
     const code = data?.code ?? `HTTP_${res.status}`
     throw new AuthError(code, MESSAGES[code] ?? 'Something went wrong. Please try again.')
   }

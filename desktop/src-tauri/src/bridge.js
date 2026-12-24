@@ -17,7 +17,9 @@
   }
   const send = (cmd, args) => invoke(cmd, args).catch(quiet(cmd))
 
-  // one Tauri listener per shell event, shared by every subscriber in the page
+  // one Tauri listener per shell event, shared by every subscriber in the page. It listens as this window: the global
+  // `event.listen` would also get what the shell sends to the other window only, and the pet would hide its picture
+  // whenever the app window is covered.
   const subscribe = (() => {
     const groups = new Map()
     return (event, fn) => {
@@ -25,7 +27,7 @@
       if (!group) {
         group = new Set()
         groups.set(event, group)
-        tauri()?.event.listen(event, (e) => group.forEach((cb) => cb(e.payload)))
+        tauri()?.webviewWindow.getCurrentWebviewWindow().listen(event, (e) => group.forEach((cb) => cb(e.payload)))
       }
       group.add(fn)
       return () => group.delete(fn)
