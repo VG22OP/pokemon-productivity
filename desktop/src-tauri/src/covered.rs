@@ -13,7 +13,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindow, GetWindowLongW, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_HWNDPREV, WS_EX_LAYERED, WS_EX_TRANSPARENT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_HWNDPREV, WS_EX_LAYERED, WS_EX_TRANSPARENT};
 
 use crate::APP;
 
@@ -79,6 +79,14 @@ fn clip(r: RECT, screen: &RECT) -> RECT {
     RECT { left: r.left.max(screen.left), top: r.top.max(screen.top), right: r.right.min(screen.right), bottom: r.bottom.min(screen.bottom) }
 }
 
+/// Belongs to this program (the app or the pet window).
+fn is_own_window(hwnd: HWND) -> bool {
+    let mut pid = 0u32;
+    // SAFETY: writes the owning process id into pid; a window that has closed gives 0
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    pid == std::process::id()
+}
+
 fn is_covered(hwnd: HWND, screen: Option<RECT>) -> bool {
     let Some(mut own) = seen_bounds(hwnd) else { return false };
     if let Some(screen) = screen {
@@ -92,9 +100,10 @@ fn is_covered(hwnd: HWND, screen: Option<RECT>) -> bool {
             if above.is_null() {
                 return false;
             }
-            // see-through windows hide nothing: overlays, and our own pet's
+            // see-through windows hide nothing: overlays. Our own windows never hide the app: the pet's window covers
+            // the whole work area while the pet is out, and the app's pictures must stay visible behind it.
             let see_through = GetWindowLongW(above, GWL_EXSTYLE) as u32 & (WS_EX_LAYERED | WS_EX_TRANSPARENT) != 0;
-            if !see_through && IsWindowVisible(above) != 0 && IsIconic(above) == 0 && !cloaked(above) && seen_bounds(above).is_some_and(|r| contains(&r, &own)) {
+            if !see_through && !is_own_window(above) && IsWindowVisible(above) != 0 && IsIconic(above) == 0 && !cloaked(above) && seen_bounds(above).is_some_and(|r| contains(&r, &own)) {
                 return true;
             }
             above = GetWindow(above, GW_HWNDPREV);
