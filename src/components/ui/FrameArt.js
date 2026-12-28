@@ -1,11 +1,14 @@
-import { memo, useEffect, useRef } from 'react'
-import { Animated, StyleSheet, View } from 'react-native'
+import { memo, useRef } from 'react'
+import { StyleSheet, View } from 'react-native'
 import Svg, { Circle, Defs, G, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg'
 import { Ionicons } from '@expo/vector-icons'
 import { frameById, TIERS } from '../../data/frames'
 import { useTheme } from '../../theme/ThemeContext'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { motion } from '../../theme/tokens'
+import { layersFor, movesFor } from '../../logic/frameLook'
+import { FRAME, innerInset, innerRadius } from './frame/geometry'
+import { ExtrasBehind, ExtrasFront } from './frame/FrameExtras'
+import { ExtraMotion, Glint, Glow, Twinkle } from './frame/FrameMotion'
 
 // The frame drawn round a trainer's picture (data/frames.js). Everything is laid out in a 100×100 box: a
 // sharp-cornered square whose band is FRAME.band thick, so the picture sits in the inner square (FRAME.radius
@@ -15,9 +18,8 @@ import { motion } from '../../theme/tokens'
 //   Purple: faceted corner gems, a winged crest and a breathing inner glow · Shiny: a prismatic band, a glint
 //   that sweeps across every few seconds and twinkling corner stars.
 // Small sizes (rows) keep the band and drop the fine work; only `animated` frames move.
-export const FRAME = { radius: 0, band: 11 }
-export const innerInset = (size) => (FRAME.band / 100) * size
-export const innerRadius = (size) => (Math.max(0, FRAME.radius - FRAME.band) / 100) * size
+// Higher tiers then add extras round this base (frame/FrameExtras.js), mostly behind it, reaching past the tile.
+export { FRAME, innerInset, innerRadius }
 
 // rectangle inset `i` from the box edge, with the corner radius that stays concentric at that inset
 const rr = (i) => {
@@ -45,82 +47,6 @@ function CornerOrnament({ t, rank }) {
   return <Circle cx={6.8} cy={6.8} r={2.3} fill={t.ornament} stroke={t.rim} strokeWidth={0.6} />
 }
 
-function Twinkle({ left, top, size, delay, duration }) {
-  const v = useRef(new Animated.Value(0)).current
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(v, { toValue: 1, duration: duration / 2, easing: motion.ease.out, useNativeDriver: true }),
-        Animated.timing(v, { toValue: 0, duration: duration / 2, easing: motion.ease.in, useNativeDriver: true }),
-      ]),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [v, delay, duration])
-  return (
-    <Animated.View style={{ position: 'absolute', left, top, width: size, height: size, opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
-      <Svg width={size} height={size} viewBox="0 0 24 24">
-        <Path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#FFFFFF" />
-      </Svg>
-    </Animated.View>
-  )
-}
-
-// A soft band of light that sweeps across the whole tile every few seconds: the Shiny tier's holo shine.
-function Glint({ size }) {
-  const v = useRef(new Animated.Value(0)).current
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(v, { toValue: 1, duration: 900, easing: motion.ease.inOut, useNativeDriver: true }),
-        Animated.delay(2300),
-        Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
-      ]),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [v])
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: (FRAME.radius / 100) * size, overflow: 'hidden' }]}>
-      <Animated.View
-        style={{
-          position: 'absolute',
-          top: -size * 0.3,
-          width: size * 0.26,
-          height: size * 1.6,
-          backgroundColor: '#FFFFFF',
-          opacity: 0.26,
-          transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-size * 0.4, size * 1.15] }) }, { rotate: '20deg' }],
-        }}
-      />
-    </View>
-  )
-}
-
-// The Purple tier's inner glow, breathing slowly when animated.
-function Glow({ size, color, animated }) {
-  const v = useRef(new Animated.Value(animated ? 0 : 0.7)).current
-  useEffect(() => {
-    if (!animated) return
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(v, { toValue: 1, duration: 1600, easing: motion.ease.inOut, useNativeDriver: true }),
-        Animated.timing(v, { toValue: 0.35, duration: 1600, easing: motion.ease.inOut, useNativeDriver: true }),
-      ]),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [v, animated])
-  const inset = innerInset(size) - 1
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{ position: 'absolute', left: inset, top: inset, right: inset, bottom: inset, borderRadius: innerRadius(size), borderWidth: Math.max(1.5, size * 0.025), borderColor: color, opacity: v }}
-    />
-  )
-}
-
 export const FrameArt = memo(function FrameArt({ frameId, size, animated = false }) {
   const { c } = useTheme()
   const reduced = useReducedMotion()
@@ -143,9 +69,14 @@ export const FrameArt = memo(function FrameArt({ frameId, size, animated = false
   const fine = size >= 48 // corner work and rivets
   const crest = size >= 64 && frame.icon // the plaque with the achievement's icon
   const iconSize = Math.round(size * 0.085)
+  const layers = layersFor(frame.tier)
+  const moves = movesFor(frame.tier)
+  const bleed = (t.bleed / 100) * size
+  const box = `${-t.bleed} ${-t.bleed} ${100 + t.bleed * 2} ${100 + t.bleed * 2}`
+  const metal = `url(#${ids.current.metal})`
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Svg width={size + bleed * 2} height={size + bleed * 2} viewBox={box} style={{ position: 'absolute', left: -bleed, top: -bleed }}>
         <Defs>
           <LinearGradient id={ids.current.metal} x1="0" y1="0" x2="1" y2="1">
             {t.stops.map((color, i) => (
@@ -158,6 +89,7 @@ export const FrameArt = memo(function FrameArt({ frameId, size, animated = false
             <Stop offset="1" stopColor="#000000" stopOpacity={0.35} />
           </LinearGradient>
         </Defs>
+        <ExtrasBehind t={t} layers={layers} fill={metal} />
         <Path d={ring(0, FRAME.band)} fill={t.rim} fillRule="evenodd" />
         <Path d={ring(1.6, FRAME.band - 1.6)} fill={`url(#${ids.current.metal})`} fillRule="evenodd" />
         <Path d={rr(1.9)} fill="none" stroke={`url(#${ids.current.bevel})`} strokeWidth={0.9} />
@@ -205,6 +137,7 @@ export const FrameArt = memo(function FrameArt({ frameId, size, animated = false
             {t.rank >= 3 && <Circle cx={61.4} cy={6.8} r={1.3} fill={t.gem} stroke={t.rim} strokeWidth={0.4} />}
           </G>
         )}
+        <ExtrasFront t={t} layers={layers} plaque={Boolean(crest)} />
       </Svg>
 
       {crest && (
@@ -213,13 +146,14 @@ export const FrameArt = memo(function FrameArt({ frameId, size, animated = false
         </View>
       )}
       {t.rank >= 4 && <Glow size={size} color={t.glow} animated={moving} />}
-      {t.rank >= 5 && moving && <Glint size={size} />}
+      {moving && moves.includes('sheen') && <Glint size={size} pause={t.rank >= 5 ? 2300 : t.rank === 4 ? 3400 : 4600} />}
       {t.rank >= 5 && moving && fine && (
         <>
           <Twinkle left={size * 0.8} top={size * 0.02} size={size * 0.14} delay={300} duration={1300} />
           <Twinkle left={size * 0.04} top={size * 0.82} size={size * 0.12} delay={900} duration={1700} />
         </>
       )}
+      {moving && <ExtraMotion size={size} moves={moves} />}
     </View>
   )
 })

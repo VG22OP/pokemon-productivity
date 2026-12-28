@@ -27,7 +27,7 @@ import { FocusBars } from '../components/profile/FocusBars'
 import { Heatmap } from '../components/profile/Heatmap'
 import { FocusHours } from '../components/profile/FocusHours'
 import { SignOutButton } from '../components/profile/SignOutButton'
-import { FrameStrip } from '../components/profile/FrameStrip'
+import { FrameLadder } from '../components/profile/FrameLadder'
 import { AchievementsSection } from '../components/profile/AchievementsSection'
 
 function Panel({ children, style }) {
@@ -210,7 +210,7 @@ export function ProfileScreen() {
 
       <Reveal index={5} style={{ gap: 12 }}>
         <SectionLabel right={`${framesEarned}/${FRAMES.length - 1} earned`}>Frames</SectionLabel>
-        <FrameStrip avatarId={settings.avatar ?? spriteId} equipped={settings.frame} phases={phases} />
+        <FrameLadder avatarId={settings.avatar ?? spriteId} equipped={settings.frame} phases={phases} />
       </Reveal>
 
       {!panel && (
