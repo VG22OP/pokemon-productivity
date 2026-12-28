@@ -12,7 +12,7 @@ import { streakFrom, minutesInWeek } from '../data/analytics'
 import { leagueUp } from '../data/leagues'
 import { initialGame, normalizeGame, totalMsFor, LOG_CAP } from '../logic/save'
 import { remoteExpired } from '../logic/live'
-import { switchMode } from '../logic/timer'
+import { switchMode, toggledRepeat, repeatedRun } from '../logic/timer'
 import { frameUnlocked } from '../logic/achievements'
 import { goalFor, advance, switchPartner, newStartersLeft, addTaskTo, toggleTaskIn, countSession, sessionReward } from '../logic/rules'
 import { toast, triggerAttack, triggerLevelUp, triggerReact, holdXp, pushMoment, closeChooser, resetUi, showEnding } from './ui'
@@ -327,6 +327,16 @@ export function pauseTimer() {
   acted()
 }
 
+// "Once more" (the repeat button): arms or disarms the session under way (logic/timer.js). Arming a session mirrored
+// from another device takes it over, since this is the device that will run it again.
+export function toggleRepeat() {
+  const next = toggledRepeat(get().timer)
+  if (next === get().timer) return
+  set({ timer: next })
+  acted()
+  toast(next.repeat ? 'Runs once more, no alarm' : 'Repeat off')
+}
+
 // Resetting a focus session that had started counts as giving up (used for completion rate).
 export function resetTimer() {
   const t = get().timer
@@ -363,12 +373,16 @@ function finishTimer() {
   // auto-started break now — any of those would be an alarm nobody asked for. The session, its EXP
   // and the streak still count, exactly as if the app had been open the whole time.
   const stale = completionIsStale(endsAt, get().settings)
-  // First thing: stop the clock. A second call (another tick, or the app reopening) then finds nothing to finish.
-  set({ timer: idle(mode) })
+  // "Once more": the same session starts again at once, and this end passes without alarm, stage or attack.
+  const again = !!timer.repeat
+  // First thing: stop or restart the clock. A second call (another tick, or the app reopening) then finds nothing
+  // to finish.
+  set({ timer: again ? repeatedRun(timer, timerTotal(timer)) : idle(mode) })
   acted() // the other devices see the session end (sent once this function's synchronous changes are done)
   if (mode !== 'focus') {
     if (mode === 'long') set({ timer: { ...get().timer, cycle: 0 } }) // a long break ends the cycle
     flushWrite()
+    if (again) return toast('Same break again')
     if (stale) return toast('Break over. Back to it')
     // the alarm is the sound when it's on; otherwise a short jingle. The stage says the break is over either way.
     if (get().settings.alarm) ringAlarm(mode, get().settings)
@@ -392,13 +406,17 @@ function finishTimer() {
   const cycle = (get().timer.cycle ?? 0) + 1
   set({ timer: { ...get().timer, cycle } })
   const { autoBreak, longBreakEvery } = get().settings
-  if (autoBreak && !stale) setTimeout(() => startAutoBreak(cycle >= longBreakEvery ? 'long' : 'short'), AUTO_BREAK_AT)
+  if (autoBreak && !stale && !again) setTimeout(() => startAutoBreak(cycle >= longBreakEvery ? 'long' : 'short'), AUTO_BREAK_AT)
 
   const weekAfter = minutesInWeek(get().log)
   const levelBefore = levelFor(get().partner?.xp ?? 0)
   const text = reward.bonus ? `+${reward.base} EXP · streak +${reward.bonus}` : `+${reward.base} EXP`
 
-  if (stale) {
+  if (again) {
+    // the trainer is still studying: the EXP is banked and said in a toast, nothing more
+    awardXp(reward.total, { text })
+    if (daily.completesQuest) awardXp(daily.questXp, { text: `Daily goal +${daily.questXp} EXP` })
+  } else if (stale) {
     // old news: the partner cheers and attacks in its habitat when the app opens, quietly
     triggerReact()
     setTimeout(triggerAttack, ATTACK_AT)

@@ -10,6 +10,7 @@ import { PressableScale } from '../ui/PressableScale'
 import { Sparkles } from '../ui/Sparkles'
 import { liveSuffix } from '../../logic/friendLive'
 import { serverNow } from '../../store/live'
+import { useIsLive } from '../../hooks/useFriendsLive'
 import { FriendLiveBadge } from './FriendLiveBadge'
 
 // Top three on blocks of different heights (2nd · 1st · 3rd). Blocks rise on staggered springs, then each
@@ -17,9 +18,11 @@ import { FriendLiveBadge } from './FriendLiveBadge'
 // framed picture, name, partner and level, this week's time and league — and tapping opens their trainer sheet.
 const ORDER = [1, 0, 2]
 const BLOCK = [96, 64, 44]
+const LIVE_OVERLAP = 10 // how far a friend's live badge hangs below their picture
 
 function Step({ entry, place, index, onOpen, live }) {
   const { c, h } = useTheme()
+  const showLive = useIsLive(live)
   const rise = useRef(new Animated.Value(0)).current
   const drop = useRef(new Animated.Value(0)).current
 
@@ -42,9 +45,14 @@ function Step({ entry, place, index, onOpen, live }) {
       <View style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
         <Animated.View style={{ alignItems: 'center', opacity: drop, transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }) }] }}>
           <Avatar id={avatarOf(entry)} size={place === 0 ? 84 : 68} frame={frameOf(entry)} animated />
+          {showLive ? (
+            <View style={{ position: 'absolute', left: 0, right: 0, bottom: -LIVE_OVERLAP, alignItems: 'center' }}>
+              <FriendLiveBadge live={live} compact />
+            </View>
+          ) : null}
           {place === 0 && <Sparkles count={8} radius={50} color={h.accent} mode="twinkle" />}
         </Animated.View>
-        <View style={{ alignItems: 'center', paddingVertical: 8, gap: 3, alignSelf: 'stretch' }}>
+        <View style={{ alignItems: 'center', paddingTop: showLive ? LIVE_OVERLAP + 4 : 8, paddingBottom: 8, gap: 3, alignSelf: 'stretch' }}>
           <AppText role="label" fit>
             @{entry.username}
           </AppText>
@@ -52,11 +60,6 @@ function Step({ entry, place, index, onOpen, live }) {
             <AppText role="caption" tone="ink3" fit>
               {entry.partnerName} · Lv{entry.partnerLevel}
             </AppText>
-          ) : null}
-          {live ? (
-            <View style={{ alignSelf: 'center' }}>
-              <FriendLiveBadge live={live} partnerSpecies={entry.partnerSpecies} />
-            </View>
           ) : null}
           <AppText role="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>
             {formatMinutes(entry.minutes)}

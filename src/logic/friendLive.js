@@ -36,7 +36,7 @@ export function liveView(live, serverNow) {
   const leftMs = live.endsAt - serverNow
   if (leftMs <= 0) return null
   const kind = live.mode === 'focus' ? 'training' : 'break'
-  return { kind, leftMs, clock: formatClock(leftMs), title: kind === 'training' ? 'Training' : 'On a break' }
+  return { kind, leftMs, clock: formatClock(leftMs), title: kind === 'training' ? 'Training' : 'Break' }
 }
 
 // The screen reader's version, whole minutes only so it is not re-read every second.

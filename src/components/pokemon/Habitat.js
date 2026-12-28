@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, View } from 'react-native'
+import { Animated, Easing, Pressable, View } from 'react-native'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useTheme } from '../../theme/ThemeContext'
 import { motion } from '../../theme/tokens'
+import { positionAt, standAt, steps, walkTo } from '../../logic/walk'
 import { feedback } from '../../services/feedback'
 import { Sparkles } from '../ui/Sparkles'
 import { PokemonSprite, spriteSize } from './PokemonSprite'
 import { AttackEffect } from './AttackEffect'
 import { moveFor } from '../../data/moves'
-import { Aura, HeadGauge, Hill, Zzz } from './HabitatFx'
+import { Aura, Hill, Zzz } from './HabitatFx'
 import { TapBurst, tapReaction, tapHops } from './TapBurst'
 
 // Four discrete walk poses stepped like a hand-drawn cycle: contact, lift-left, pass, lift-right.
@@ -19,6 +20,9 @@ const WALK = [
   { y: 0, r: 0, sy: 0.97 },
   { y: -4, r: 3, sy: 1.03 },
 ]
+const STEP_Y = steps(WALK.map((p) => p.y))
+const STEP_ROTATE = steps(WALK.map((p) => `${p.r}deg`))
+const STEP_SQUASH = steps(WALK.map((p) => p.sy))
 const EDGE = 20
 
 // How the partner behaves, by what the timer is doing:
@@ -30,12 +34,13 @@ const PACE = {
 
 const rand = (a, b) => a + Math.random() * (b - a)
 
-// session: { remaining, total, label } while a timer is in progress, shown as a gauge over the head.
+// Everything that moves runs on the phone's animation thread: a walking Pokémon never re-renders this component.
+// gauge: an element shown over the head while a timer is in progress (focus/SessionGauge.js). It counts by itself.
 // topClear: px at the top kept free for the overlaid header (status bar + date/streak row).
 // reactKey: a focus session just ended: it hops and cheers before it attacks.
 // asleep is derived from `activity`: a break (timer mode short/long) is 'resting', and a resting Pokémon
 // is drawn from its closed-eye sprite, so the eyes follow the timer mode and cannot disagree with it.
-export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, activity = 'idle', session, topClear = 0, children }) {
+export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, activity = 'idle', gauge, topClear = 0, children }) {
   const { h } = useTheme()
   const reduced = useReducedMotion()
   const id = line.ids[stage]
@@ -46,7 +51,8 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
   const ground = height * 0.24 // feet line, measured from the bottom
 
   const x = useRef(new Animated.Value(0)).current
-  const xNow = useRef(0)
+  const leg = useRef(standAt(0)) // the walk in progress, or where it stands (logic/walk.js)
+  const step = useRef(new Animated.Value(0)).current // 0..WALK.length through the walk cycle
   const hop = useRef(new Animated.Value(0)).current
   const spin = useRef(new Animated.Value(0)).current
   const doze = useRef(new Animated.Value(0)).current
@@ -54,7 +60,6 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
   const [tapKey, setTapKey] = useState(0)
   const [facing, setFacing] = useState(-1) // sprites face left by default
   const [walking, setWalking] = useState(false)
-  const [frame, setFrame] = useState(0)
   const [attack, setAttack] = useState(null)
   const [burst, setBurst] = useState(0)
   const busy = useRef(false)
@@ -70,25 +75,35 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
   const mega = !!line.mega && stage >= line.stages.length
   mode.current = activity
 
-  useEffect(() => {
-    const sub = x.addListener(({ value }) => (xNow.current = value))
-    return () => x.removeListener(sub)
-  }, [x])
+  const xNow = useCallback(() => positionAt(leg.current, Date.now(), motion.ease.inOut), [])
+
+  // stop where it is now
+  const halt = useCallback(() => {
+    const at = xNow()
+    leg.current = standAt(at)
+    x.stopAnimation()
+    x.setValue(at)
+  }, [x, xNow])
 
   useEffect(() => {
     if (!width) return
-    x.setValue((width - size.width) / 2)
+    const middle = (width - size.width) / 2
+    leg.current = standAt(middle)
+    x.setValue(middle)
   }, [width, size.width, x])
 
   // walk cycle frames, faster while training
   useEffect(() => {
     if (!walking) return
-    const iv = setInterval(() => setFrame((f) => (f + 1) % WALK.length), PACE[activity === 'training' ? 'training' : 'idle'].frameMs)
+    const { frameMs } = PACE[activity === 'training' ? 'training' : 'idle']
+    step.setValue(0)
+    const cycle = Animated.loop(Animated.timing(step, { toValue: WALK.length, duration: frameMs * WALK.length, easing: Easing.linear, useNativeDriver: true }))
+    cycle.start()
     return () => {
-      clearInterval(iv)
-      setFrame(0)
+      cycle.stop()
+      step.setValue(0)
     }
-  }, [walking, activity])
+  }, [walking, activity, step])
 
   const jump = useCallback(
     (amount = 1) =>
@@ -123,22 +138,26 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
       const min = EDGE
       const max = width - size.width - EDGE
       let target = rand(min, max)
-      if (Math.abs(target - xNow.current) < 40) target = xNow.current > width / 2 ? min + 10 : max - 10
-      setFacing(target > xNow.current ? 1 : -1)
+      const from = xNow()
+      if (Math.abs(target - from) < 40) target = from > width / 2 ? min + 10 : max - 10
+      setFacing(target > from ? 1 : -1)
       setWalking(true)
+      const walk = walkTo(from, target, p.speed, Date.now())
+      leg.current = walk
       Animated.timing(x, {
         toValue: target,
-        duration: (Math.abs(target - xNow.current) / p.speed) * 1000,
+        duration: walk.duration,
         easing: motion.ease.inOut,
         useNativeDriver: true,
       }).start(async ({ finished }) => {
         if (!alive.current) return
         setWalking(false)
+        if (finished && leg.current === walk) leg.current = standAt(target)
         if (finished && mode.current === 'training' && Math.random() < 0.7) await trick()
         roam()
       })
     }, rand(...pace.wait))
-  }, [width, size.width, reduced, x, trick])
+  }, [width, size.width, reduced, x, xNow, trick])
 
   useEffect(() => {
     alive.current = true
@@ -152,9 +171,9 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
 
   // switching activity: stop a walk in progress so the new pace takes over at once
   useEffect(() => {
-    x.stopAnimation()
+    halt()
     roam()
-  }, [activity, roam, x])
+  }, [activity, roam, halt])
 
   // training sparkles every few seconds
   useEffect(() => {
@@ -185,11 +204,12 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
     lastAttack.current = attackKey
     busy.current = true
     feedback.cry(id) // it calls out its own cry as it attacks
-    x.stopAnimation()
+    halt()
     setWalking(false)
-    const dir = xNow.current + size.width / 2 < width / 2 ? 1 : -1
+    const at = xNow()
+    const dir = at + size.width / 2 < width / 2 ? 1 : -1
     setFacing(dir)
-    const mouthX = xNow.current + size.width / 2 + dir * size.width * 0.3
+    const mouthX = at + size.width / 2 + dir * size.width * 0.3
     const reach = dir > 0 ? width - mouthX - 12 : mouthX - 12
     // a lunging move (Iron Tail, Bite…) carries the Pokémon forward and back; the mark lands in front of it
     const lungeDist = moveFor(line.type, stage).fx.kind === 'lunge' ? Math.max(0, Math.min(120, reach - 60)) : 0
@@ -201,7 +221,7 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
         Animated.timing(lungeX, { toValue: 0, duration: 420, easing: motion.ease.spring, useNativeDriver: true }),
       ]).start()
     }
-  }, [attackKey, width, size, height, ground, x, line.type, stage, lungeX, id])
+  }, [attackKey, width, size, height, ground, halt, xNow, line.type, stage, lungeX, id])
 
   useEffect(() => {
     if (levelKey === undefined || levelKey === lastLevel.current) return
@@ -233,7 +253,6 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
     if (tapHops(line.type)) jump()
   }
 
-  const pose = WALK[walking ? frame : 0]
   const big = Math.max(size.width, size.height)
 
   return (
@@ -248,9 +267,9 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
       {width > 0 && (
         <Animated.View style={{ position: 'absolute', left: 0, bottom: ground, width: size.width, height: size.height, transform: [{ translateX: x }] }}>
           {(activity === 'training' || (mega && !asleep)) && !reduced && <Aura size={big * (mega ? 1.5 : 1.25)} color={h.accent} />}
-          {session && (
+          {gauge && (
             <View style={{ position: 'absolute', bottom: size.height + 14, left: -40, right: -40, alignItems: 'center' }}>
-              <HeadGauge remaining={session.remaining} total={session.total} label={session.label} />
+              {gauge}
             </View>
           )}
           <Pressable onPress={onTap} accessibilityRole="button" accessibilityLabel={`${line.names[stage]}. Tap to hear its cry.`} hitSlop={12}>
@@ -261,10 +280,11 @@ export function Habitat({ line, stage, height, attackKey, levelKey, reactKey, ac
                   { perspective: 600 },
                   { translateX: lungeX },
                   { translateY: hop.interpolate({ inputRange: [0, 1], outputRange: [0, -26] }) },
-                  { translateY: pose.y },
-                  { rotate: `${pose.r}deg` },
+                  { translateY: step.interpolate(STEP_Y) },
+                  { rotate: step.interpolate(STEP_ROTATE) },
                   { rotateY: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) },
-                  { scaleY: doze.interpolate({ inputRange: [0, 1], outputRange: [pose.sy, pose.sy * 0.95] }) },
+                  { scaleY: step.interpolate(STEP_SQUASH) },
+                  { scaleY: doze.interpolate({ inputRange: [0, 1], outputRange: [1, 0.95] }) },
                 ],
               }}
             >

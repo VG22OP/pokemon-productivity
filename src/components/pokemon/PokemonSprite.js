@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Image } from 'expo-image'
 import { sprite } from '../../data/sprites'
 import { species } from '../../data/pokemon'
@@ -36,7 +37,8 @@ export function spriteSize(id, fit, maxScale = 2.4, grow = false) {
 // grow: size within its evolution line (see growTarget) wherever a Pokémon stands on its own.
 // asleep: draw the species' closed-eye still (assets/pokemon/sleep, one per form, with the eyes painted
 //   out of the GIF's first frame) instead of the animated model. The body still breathes via the parent.
-export function PokemonSprite({ id, fit = 120, maxScale, tint, flip, centered, grow, asleep, style }) {
+// still: show the first frame only. For silhouettes in long lists, where decoding every animation costs a lot.
+export const PokemonSprite = memo(function PokemonSprite({ id, fit = 120, maxScale, tint, flip, centered, grow, asleep, still, style }) {
   const s = sprite(id)
   const size = spriteSize(id, fit, maxScale, grow)
   const [cx, cy] = s.c ?? [0.5, 0.5]
@@ -55,8 +57,8 @@ export function PokemonSprite({ id, fit = 120, maxScale, tint, flip, centered, g
       contentFit="contain"
       tintColor={tint}
       transition={0}
-      autoplay
+      autoplay={!still}
       accessibilityIgnoresInvertColors
     />
   )
-}
+})

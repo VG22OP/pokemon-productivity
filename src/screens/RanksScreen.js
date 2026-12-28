@@ -24,7 +24,7 @@ import { Podium } from '../components/ranks/Podium'
 import { RivalCard } from '../components/ranks/RivalCard'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { FriendLiveBadge } from '../components/ranks/FriendLiveBadge'
-import { useFriendsLive } from '../hooks/useFriendsLive'
+import { useFriendsLive, useIsLive } from '../hooks/useFriendsLive'
 import { liveFor, liveSuffix } from '../logic/friendLive'
 import { serverNow } from '../store/live'
 
@@ -50,28 +50,29 @@ function resetsIn(weekEnd) {
 // `live`: a friend's session right now (logic/friendLive.js), shown as a counting-down badge.
 function Row({ entry, highlight, live }) {
   const { c, h } = useTheme()
+  const showLive = useIsLive(live)
   return (
     <PressableScale onPress={() => openTrainer(entry)} label={`Rank ${entry.rank}, ${entry.username}${entry.isMe ? ', you' : ''}, ${formatMinutes(entry.minutes)}${liveSuffix(live, serverNow(), entry.partnerName)}. Show trainer`} scaleTo={0.98}>
     <View style={[styles.row, { borderBottomColor: c.line }, (highlight ?? entry.isMe) && { backgroundColor: h.soft, borderRadius: radius.tile, borderBottomWidth: 0 }]}>
-      <AppText role="hudLarge" tone="ink3" style={{ width: 36 }} fit>
+      <AppText role="hudLarge" tone="ink3" style={{ width: 28 }} fit>
         {entry.rank}
       </AppText>
       <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
         <Avatar id={avatarOf(entry)} size={40} frame={frameOf(entry)} />
       </View>
-      <View style={{ flex: 1, gap: live ? 4 : 0 }}>
-        <View>
-          <AppText role="bodyStrong" fit>
-            @{entry.username}
-            {entry.isMe ? '  · you' : ''}
+      {/* in a session, the badge takes the partner line's place: name over badge lines up with minutes over league */}
+      <View style={{ flex: 1, gap: showLive ? 4 : 0 }}>
+        <AppText role="bodyStrong" fit>
+          @{entry.username}
+          {entry.isMe ? '  · you' : ''}
+        </AppText>
+        {showLive ? (
+          <FriendLiveBadge live={live} partnerSpecies={entry.partnerSpecies} />
+        ) : entry.partnerName ? (
+          <AppText role="caption" tone="ink3" fit>
+            {entry.partnerName} · Lv{entry.partnerLevel}
           </AppText>
-          {entry.partnerName ? (
-            <AppText role="caption" tone="ink3" fit>
-              {entry.partnerName} · Lv{entry.partnerLevel}
-            </AppText>
-          ) : null}
-        </View>
-        <FriendLiveBadge live={live} partnerSpecies={entry.partnerSpecies} />
+        ) : null}
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <AppText role="bodyStrong" tone={entry.minutes ? 'ink' : 'ink3'} style={{ fontVariant: ['tabular-nums'] }}>

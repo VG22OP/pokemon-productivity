@@ -1,6 +1,6 @@
-import { useRef } from 'react'
+import { memo, useCallback, useRef } from 'react'
 import { Animated, Pressable, View } from 'react-native'
-import { useGameState, useDerived } from '../store/game'
+import { useGame } from '../store/game'
 import { REGIONS, DEX_TOTAL, regionTotal } from '../data/pokemon'
 import { dexNumber } from '../data/sprites'
 import { useTheme } from '../theme/ThemeContext'
@@ -10,12 +10,12 @@ import { toast, openDexEntry } from '../store/ui'
 import { AppText } from '../components/ui/AppText'
 import { SectionLabel } from '../components/ui/SectionLabel'
 import { Reveal } from '../components/ui/Reveal'
-import { Screen } from '../components/ui/Screen'
+import { ScreenList, SECTION_GAP } from '../components/ui/Screen'
 import { PokedexLogo } from '../components/ui/PokedexLogo'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 
 // Registered: cry + bounce. Not yet: a short head-shake and a soft knock.
-function DexCell({ id, name, type, registered, partner, size = 88 }) {
+const DexCell = memo(function DexCell({ id, name, type, registered, partner, size = 88 }) {
   const { c, habitatOf } = useTheme()
   const h = habitatOf(type)
   const v = useRef(new Animated.Value(0)).current
@@ -54,7 +54,7 @@ function DexCell({ id, name, type, registered, partner, size = 88 }) {
           transform,
         }}
       >
-        <PokemonSprite id={id} fit={Math.round(size * 0.7)} maxScale={1.4} centered tint={registered ? undefined : c.ink3} style={registered ? null : { opacity: 0.35 }} />
+        <PokemonSprite id={id} fit={Math.round(size * 0.7)} maxScale={1.4} centered still={!registered} tint={registered ? undefined : c.ink3} style={registered ? null : { opacity: 0.35 }} />
       </Animated.View>
       <View style={{ alignItems: 'center', gap: 2, alignSelf: 'stretch' }}>
         <AppText role="hud" tone="ink3">
@@ -66,15 +66,70 @@ function DexCell({ id, name, type, registered, partner, size = 88 }) {
       </View>
     </Pressable>
   )
+})
+
+// One flat list of rows, a region's heading and then its evolution lines, so only the lines near the visible part are
+// drawn. All of them at once is over 150 animated sprites decoding together, which is what made this screen heavy.
+const ROWS = REGIONS.flatMap((region) => [{ key: region.key, region }, ...region.starters.map((line) => ({ key: `${region.key}-${line.key}`, line }))])
+const FIRST_ROWS = 6 // on screen when it opens: these arrive one after another, later rows are simply there
+
+function RegionRow({ region, dex }) {
+  const owned = region.starters.flatMap((l) => l.ids).filter((id) => dex[id]).length
+  return (
+    <View style={{ paddingTop: SECTION_GAP }}>
+      <SectionLabel right={`${owned}/${regionTotal(region)}`}>{region.name}</SectionLabel>
+    </View>
+  )
 }
 
+function LineRow({ line, dex, isPartner }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, paddingTop: 16 }}>
+      {line.ids.map((id, stage) => (
+        <DexCell
+          key={id}
+          id={id}
+          name={line.names[stage]}
+          type={line.type}
+          registered={!!dex[id]}
+          partner={isPartner}
+          size={line.ids.length > 3 ? 72 : 88}
+        />
+      ))}
+      {/* two-form lines keep the three-column grid */}
+      {line.ids.length < 3 && <View style={{ flex: 1 }} />}
+    </View>
+  )
+}
+
+const selectDex = (s) => s.dex
+const selectPartner = (s) => (s.partner ? `${s.partner.region}:${s.partner.index}` : null)
+
 export function PokedexScreen() {
-  const { dex, partner } = useGameState()
-  const { dexCount } = useDerived()
+  const dex = useGame(selectDex)
+  const partner = useGame(selectPartner)
+  const dexCount = Object.keys(dex).length
   const { c, h } = useTheme()
 
+  const renderRow = useCallback(
+    ({ item, index }) => {
+      const row = item.region ? (
+        <RegionRow region={item.region} dex={dex} />
+      ) : (
+        <LineRow line={item.line} dex={dex} isPartner={partner === `${item.line.region}:${item.line.index}`} />
+      )
+      return index < FIRST_ROWS ? <Reveal index={index + 2}>{row}</Reveal> : row
+    },
+    [dex, partner],
+  )
+
   return (
-    <Screen
+    <ScreenList
+      data={ROWS}
+      renderItem={renderRow}
+      initialNumToRender={FIRST_ROWS}
+      maxToRenderPerBatch={3}
+      windowSize={5}
       title={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <PokedexLogo size={48} />
@@ -99,31 +154,6 @@ export function PokedexScreen() {
           <View style={{ width: `${(dexCount / DEX_TOTAL) * 100}%`, height: 4, backgroundColor: h.accent }} />
         </View>
       </Reveal>
-
-      {REGIONS.map((region, r) => (
-        <Reveal key={region.key} index={r + 2} style={{ gap: 16 }}>
-          <SectionLabel right={`${region.starters.flatMap((l) => l.ids).filter((id) => dex[id]).length}/${regionTotal(region)}`}>
-            {region.name}
-          </SectionLabel>
-          {region.starters.map((line) => (
-            <View key={line.key} style={{ flexDirection: 'row', gap: 8 }}>
-              {line.ids.map((id, stage) => (
-                <DexCell
-                  key={id}
-                  id={id}
-                  name={line.names[stage]}
-                  type={line.type}
-                  registered={!!dex[id]}
-                  partner={partner?.region === line.region && partner?.index === line.index}
-                  size={line.ids.length > 3 ? 72 : 88}
-                />
-              ))}
-              {/* two-form lines keep the three-column grid */}
-              {line.ids.length < 3 && <View style={{ flex: 1 }} />}
-            </View>
-          ))}
-        </Reveal>
-      ))}
-    </Screen>
+    </ScreenList>
   )
 }

@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications'
 import { AppState, Platform } from 'react-native'
 import { useGame } from '../store/game'
 import { alertPlan } from '../logic/alerts'
+import { ringsAt } from '../logic/timer'
 import { toneFile } from '../logic/alarmSettings'
 
 // "Your session is done" alerts while the app is in the background.
@@ -121,7 +122,7 @@ async function clearStale(timer) {
   for (const n of all) {
     if (!n.identifier?.startsWith(PREFIX)) continue
     const at = Number(n.identifier.slice(PREFIX.length))
-    const keep = timer.running && at === timer.endsAt
+    const keep = timer.running && at === ringsAt(timer)
     // kept by end time only: the settings it was set with are forgotten across a restart (cfg null),
     // so the next reconcile replaces it with one that certainly rings as the settings say now.
     if (keep) scheduledFor = at

@@ -24,7 +24,7 @@ export const initialGame = () => ({
   streak: { current: 0, best: 0, last: null },
   daily: { day: null, sessions: 0, claimed: false },
   settings: { sound: true, notify: true, focusMinutes: FOCUS_DEFAULT, breakMinutes: 5, longBreakMinutes: 15, dailyGoal: DAILY_GOAL, avatar: null, frame: null, autoBreak: false, longBreakEvery: 4, ...ALARM_DEFAULTS },
-  timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0, parked: null, remote: false },
+  timer: { mode: 'focus', running: false, endsAt: 0, left: FOCUS_DEFAULT * 60000, total: FOCUS_DEFAULT * 60000, startedAt: null, cycle: 0, parked: null, remote: false, repeat: false },
   log: [], // { t, kind: 'focus' | 'quit' | 'task', minutes? } — source for the profile analytics
   outbox: [], // finished focus sessions waiting to be uploaded to the leaderboard
   pokemonEpoch: 0, // bumped by a deliberate server-side reset of Pokémon progress (see pokemonResetFrom)
@@ -107,6 +107,7 @@ function normalizeTimer(saved, settings) {
     cycle: Number.isFinite(saved.cycle) ? saved.cycle : 0,
     parked: normalizeParked(saved.parked),
     remote: !!saved.remote, // mirrored from another device, which owns it (logic/live.js)
+    repeat: !!saved.repeat, // runs once more when it ends (logic/timer.js toggledRepeat)
   }
 }
 

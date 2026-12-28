@@ -1,10 +1,22 @@
-import { Platform } from 'react-native'
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 import { SFX, CRIES, ALARM, ALARM_TONE_SOURCES } from '../data/sounds'
+import { createPlayerPool } from '../logic/playerPool'
 
 // Kept soft on purpose: cries and tap sounds play a lot, so they sit well under full volume.
 const VOLUME = { sfx: 0.35, tap: 0.28, cry: 0.25, music: 0.6 }
-const players = {}
+// Effects and cries load on first use, and only the last few stay open (logic/playerPool.js says why).
+const MAX_PLAYERS = 6
+const sourceOf = (key) => (key.startsWith('cry-') ? CRIES[key.slice(4)] : SFX[key])
+const volumeOf = (key) => (key.startsWith('cry-') ? VOLUME.cry : key.startsWith('tap-') ? VOLUME.tap : VOLUME.sfx)
+const players = createPlayerPool({
+  max: MAX_PLAYERS,
+  create(key) {
+    const player = createAudioPlayer(sourceOf(key))
+    player.volume = volumeOf(key)
+    return player
+  },
+  release: (player) => player.remove(),
+})
 let enabled = true
 
 // Mix with other audio (music apps) and keep playing when the ringer switch is off,
@@ -15,25 +27,12 @@ export async function initAudio() {
   } catch (error) {
     console.warn('PokeFocus: audio mode not set', error)
   }
-  // Phones load every effect now, so the first tap answers at once. On the web each one is an audio element with its
-  // own buffers, in every window, so there they load on first use (effect()).
-  if (Platform.OS !== 'web') Object.keys(SFX).forEach(effect)
 }
 
-function effect(name) {
-  if (SFX[name]) players[name] ??= makePlayer(SFX[name], name.startsWith('tap-') ? VOLUME.tap : VOLUME.sfx)
-  return players[name]
-}
-
-function makePlayer(src, volume) {
-  const p = createAudioPlayer(src)
-  p.volume = volume
-  return p
-}
-
-function replay(player) {
-  if (!enabled || !player) return
+function replay(key) {
+  if (!enabled || !sourceOf(key)) return
   try {
+    const player = players.use(key)
     player.seekTo(0)
     player.play()
   } catch (error) {
@@ -82,22 +81,17 @@ export function stopMusic() {
   onStop?.()
 }
 
-export const playSfx = (name) => enabled && replay(effect(name))
+export const playSfx = (name) => replay(name)
 
 export function stopSfx(name) {
   try {
-    players[name]?.pause()
+    players.peek(name)?.pause()
   } catch {
     /* already stopped */
   }
 }
 
-// Cries load on first use and stay cached.
-export function playCry(id) {
-  if (!CRIES[id]) return
-  players[`cry-${id}`] ??= makePlayer(CRIES[id], VOLUME.cry)
-  replay(players[`cry-${id}`])
-}
+export const playCry = (id) => replay(`cry-${id}`)
 
 // ---- alarm ----
 // Rings on a loop until stopped (services/alarm.js decides when). It has its own on/off setting, so it

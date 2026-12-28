@@ -7,6 +7,7 @@
 // devices see exactly what they would see from a tap.
 
 import { formatClock } from './friendLive.js'
+import { ringsAt } from './timer.js'
 
 export const HEADS_UP_CHOICES = [0, 1, 2, 5] // minutes before the end; 0 = off
 
@@ -78,7 +79,7 @@ export function shellSession(timer, prefs, now = Date.now()) {
   if (status.state === 'paused') return { label: `${status.label} paused at ${status.clock}`, endsAt: null, ring: false, raise: false }
   return {
     label: status.remote ? `${status.label} on another device` : status.label,
-    endsAt: timer.endsAt,
+    endsAt: ringsAt(timer), // armed to run once more: the shell wakes the app only for the end that rings
     ring: !status.remote,
     raise: prefs.raiseOnEnd,
   }
@@ -87,7 +88,7 @@ export function shellSession(timer, prefs, now = Date.now()) {
 // How long until the heads-up, or null for none: off, nothing running here, another device owns the session, the
 // moment has passed, or the session is too short for a warning to help (no "5 minutes left" on a 5-minute break).
 export function headsUpDelay(timer, minutes, now = Date.now()) {
-  if (!minutes || !timer?.running || timer.remote) return null
+  if (!minutes || !timer?.running || timer.remote || timer.repeat) return null
   const lead = minutes * 60000
   if (Number.isFinite(timer.total) && timer.total <= lead * 2) return null
   const wait = timer.endsAt - lead - now

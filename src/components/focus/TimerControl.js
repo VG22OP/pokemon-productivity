@@ -5,24 +5,45 @@ import { Ionicons } from '@expo/vector-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { motion } from '../../theme/tokens'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useRemaining } from '../../hooks/useCountdown'
 import { feedback } from '../../services/feedback'
 import { AppText } from '../ui/AppText'
 import { PressableScale } from '../ui/PressableScale'
+import { RepeatButton } from './RepeatButton'
 
 const STROKE = 4
 const SIDE = 52
 
+// The stopwatch ring, filled with the time gone. The one part of the control that re-renders each second.
+function ProgressRing({ timer, total, size }) {
+  const { c, h } = useTheme()
+  const progress = 1 - useRemaining(timer) / total
+  const r = (size - STROKE) / 2
+  const circumference = 2 * Math.PI * r
+  const circle = { cx: size / 2, cy: size / 2, r, strokeWidth: STROKE, fill: 'none' }
+  return (
+    <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
+      <Circle {...circle} stroke={c.line} />
+      <Circle
+        {...circle}
+        stroke={h.accent}
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={circumference * (1 - Math.min(1, Math.max(0, progress)))}
+      />
+    </Svg>
+  )
+}
+
 // The timer's main control, echoing the logo: a round button inside a stopwatch ring.
 // idle: accent button with a slow breathing halo. running: dark button, the ring fills with
 // elapsed time (linear: it represents time). paused: accent again, ring holds its place.
-// Play/pause icons cross-fade with a spring pop; reset sits left once a session has begun.
+// Play/pause icons cross-fade with a spring pop; once a session has begun, reset sits left and "once more" right.
 // compact: smaller button and no caption, for short screens where the home must fit without scrolling.
-export function TimerControl({ state, progress, onPrimary, onReset, compact }) {
+export function TimerControl({ state, timer, total, onPrimary, onReset, repeat, onRepeat, compact }) {
   const { c, h } = useTheme()
   const BUTTON = compact ? 70 : 84
   const RING = compact ? 90 : 108
-  const R = (RING - STROKE) / 2
-  const CIRC = 2 * Math.PI * R
   const reduced = useReducedMotion()
   const press = useRef(new Animated.Value(1)).current
   const playing = useRef(new Animated.Value(state === 'running' ? 1 : 0)).current
@@ -87,22 +108,7 @@ export function TimerControl({ state, progress, onPrimary, onReset, compact }) {
               }}
             />
           )}
-          {state !== 'idle' && (
-            <Svg width={RING} height={RING} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-              <Circle cx={RING / 2} cy={RING / 2} r={R} stroke={c.line} strokeWidth={STROKE} fill="none" />
-              <Circle
-                cx={RING / 2}
-                cy={RING / 2}
-                r={R}
-                stroke={h.accent}
-                strokeWidth={STROKE}
-                strokeLinecap="round"
-                fill="none"
-                strokeDasharray={CIRC}
-                strokeDashoffset={CIRC * (1 - Math.min(1, Math.max(0, progress)))}
-              />
-            </Svg>
-          )}
+          {state !== 'idle' && <ProgressRing timer={timer} total={total} size={RING} />}
           <Pressable
             onPress={() => {
               feedback[running ? 'tap' : 'select']()
@@ -136,7 +142,9 @@ export function TimerControl({ state, progress, onPrimary, onReset, compact }) {
           </Pressable>
         </View>
 
-        <View style={{ width: SIDE, height: SIDE }} />
+        <View style={{ width: SIDE, height: SIDE }}>
+          {state !== 'idle' && <RepeatButton armed={repeat} onPress={onRepeat} size={SIDE} />}
+        </View>
       </View>
       {compact ? null : (
         <AppText role="hud" tone="ink3">

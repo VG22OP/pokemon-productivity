@@ -79,7 +79,8 @@ export const testNotification = () =>
 
 function fire() {
   wake = null
-  if (plan && away()) show(plan) // before finishing: finishing resets the timer, which clears the plan
+  // before finishing, which clears the plan. A plan for a later end means this one is silent ("once more").
+  if (plan && away() && plan.endsAt === useGame.getState().timer.endsAt) show(plan)
   checkTimer()
 }
 

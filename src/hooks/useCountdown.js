@@ -27,3 +27,10 @@ export function useCountdown(running, endsAt) {
   }, [running, endsAt])
   return now
 }
+
+// ms left in a timer (store/game.js `timer`). Call it in the smallest component that shows the time: whatever calls
+// it re-renders every second.
+export function useRemaining(timer) {
+  const now = useCountdown(timer.running, timer.endsAt)
+  return timer.running ? Math.max(0, timer.endsAt - now) : timer.left
+}

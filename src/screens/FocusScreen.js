@@ -3,9 +3,8 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePokemon } from '../hooks/usePokemon'
-import { useCountdown } from '../hooks/useCountdown'
 import { useShallow } from 'zustand/react/shallow'
-import { useGame, startTimer, pauseTimer, resetTimer, setMode, setCompanion, setModeMinutes, timerTotal } from '../store/game'
+import { useGame, startTimer, pauseTimer, resetTimer, toggleRepeat, setMode, setCompanion, setModeMinutes, timerTotal } from '../store/game'
 import { useUi, openChooser, openSettings } from '../store/ui'
 import { megaStatus } from '../logic/rules'
 import { MODES, MODE_LIMITS, XP_PER_LEVEL, species } from '../data/pokemon'
@@ -24,6 +23,7 @@ import { Habitat } from '../components/pokemon/Habitat'
 import { TimerDisplay, formatClock } from '../components/focus/TimerDisplay'
 import { DailyQuest } from '../components/focus/DailyQuest'
 import { TimerControl } from '../components/focus/TimerControl'
+import { SessionGauge } from '../components/focus/SessionGauge'
 import { FocusKeyHint } from '../components/focus/FocusKeyHint'
 import { PokeballButton } from '../components/focus/PokeballButton'
 
@@ -76,6 +76,8 @@ function HabitatHeader({ top, streakDays, dexId, companionName, partnerName }) {
   )
 }
 
+// Re-renders when the session changes state, never as it counts: the digits, the ring and the gauge each follow the
+// clock on their own (hooks/useCountdown.js useRemaining).
 export function FocusScreen() {
   const insets = useSafeAreaInsets()
   const { height: screenH } = useWindowDimensions()
@@ -86,12 +88,10 @@ export function FocusScreen() {
   // A companion from the Pokédex takes the partner's place in the habitat (EXP still goes to the partner).
   const buddy = companion ? species(companion) : null
   const shown = buddy ?? { line, stage, name, type: line.type }
-  const now = useCountdown(timer.running, timer.endsAt)
   const options = useMemo(() => modeOptions(timer.parked), [timer.parked])
 
   const total = timerTotal(timer)
-  const remaining = timer.running ? Math.max(0, timer.endsAt - now) : timer.left
-  const fresh = !timer.running && remaining === total
+  const fresh = !timer.running && timer.left === total
   // No scrolling: the controls keep their natural height and the habitat fills what's left.
   // Shorter phones get tighter spacing and smaller timer pieces so everything still fits.
   const compact = screenH < 780
@@ -128,7 +128,7 @@ export function FocusScreen() {
               levelKey={buddy ? undefined : levelKey}
               reactKey={reactKey}
               activity={activity}
-              session={fresh ? null : { remaining, total, label: formatClock(remaining) }}
+              gauge={fresh ? null : <SessionGauge timer={timer} total={total} />}
             >
               <HabitatHeader top={insets.top} streakDays={streakDays} dexId={shown.line.ids[shown.stage]} companionName={buddy?.name} partnerName={name} />
             </Habitat>
@@ -170,16 +170,19 @@ export function FocusScreen() {
 
         <Reveal index={2} style={{ gap }}>
           <Segmented label="Timer mode" options={options} value={timer.mode} onChange={setMode} disabled={timer.running} />
-          <TimerDisplay remainingMs={remaining} caption={caption} size={compact ? 56 : 68} />
+          <TimerDisplay timer={timer} caption={caption} size={compact ? 56 : 68} />
         </Reveal>
 
         <Reveal index={3}>
           <TimerControl
             compact={compact}
             state={timer.running ? 'running' : fresh ? 'idle' : 'paused'}
-            progress={1 - remaining / total}
+            timer={timer}
+            total={total}
             onPrimary={timer.running ? pauseTimer : startTimer}
             onReset={resetTimer}
+            repeat={!!timer.repeat}
+            onRepeat={toggleRepeat}
           />
           <FocusKeyHint running={timer.running} />
         </Reveal>

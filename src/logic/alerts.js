@@ -1,4 +1,5 @@
 import { backgroundRing } from './alarmSettings.js'
+import { ringsAt } from './timer.js'
 
 // What the session-end alert should be, given the timer. Pure, so tests/alerts.test.mjs can check
 // the start / pause / resume / reset / finish cases; services/notifications.js carries the plan out.
@@ -24,13 +25,14 @@ const sameCfg = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k])
 // settings it was set with (services/notifications.js forgets the settings half across a restart).
 //   cancel   — nothing should be pending: the timer is paused, reset, finished, or both alerts and the alarm are off
 //   keep     — an alert for exactly this end time, ringing exactly as the settings say now, is already set
-//   schedule — set (or replace with) an alert for timer.endsAt
+//   schedule — set (or replace with) an alert for the next end that rings (logic/timer.js ringsAt)
 export function alertPlan({ timer, settings }, scheduled, now = Date.now()) {
+  const endsAt = ringsAt(timer)
   // a session mirrored from another device rings there, not here
-  if (!timer.running || timer.remote || (!settings.notify && settings.alarm === false) || timer.endsAt <= now + 1000) return { action: 'cancel' }
+  if (!timer.running || timer.remote || (!settings.notify && settings.alarm === false) || endsAt <= now + 1000) return { action: 'cancel' }
   const cfg = alertCfg(settings)
-  if (scheduled?.endsAt === timer.endsAt && sameCfg(scheduled, cfg)) return { action: 'keep' }
-  return { action: 'schedule', endsAt: timer.endsAt, ...cfg, ...alertMessage(timer) }
+  if (scheduled?.endsAt === endsAt && sameCfg(scheduled, cfg)) return { action: 'keep' }
+  return { action: 'schedule', endsAt, ...cfg, ...alertMessage(timer) }
 }
 
 // Web: how long until this device should wake exactly at the session's end, or null for no wake (nothing running,

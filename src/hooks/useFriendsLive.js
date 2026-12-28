@@ -55,6 +55,20 @@ function subscribe(fn) {
   }
 }
 
+// Whether a friend's session is still running, for layout around its badge. Re-renders once, when it ends, rather
+// than every second.
+export function useIsLive(live) {
+  const endsAt = live?.endsAt ?? 0
+  const [, setEnded] = useState(0)
+  useEffect(() => {
+    const left = endsAt - serverNow()
+    if (left <= 0) return
+    const timer = setTimeout(() => setEnded((n) => n + 1), left + 50)
+    return () => clearTimeout(timer)
+  }, [endsAt])
+  return endsAt > serverNow()
+}
+
 export function useServerNow() {
   const [now, setNow] = useState(serverNow)
   useEffect(() => subscribe(() => setNow(serverNow())), [])

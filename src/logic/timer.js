@@ -32,6 +32,16 @@ export function switchMode(timer, mode, totalFor) {
   return fresh(timer, mode, totalFor)
 }
 
+// "Once more": the session under way is run again when it ends, without the alarm. Only one that has been started
+// (running or paused) can be armed; pressing again disarms. Returns the same record when there is nothing to arm.
+export const toggledRepeat = (timer) => (timer.running || isMidSession(timer) ? { ...timer, repeat: !timer.repeat } : timer)
+
+// The second run of an armed session: it starts where the first ended, so no study time falls between them.
+export const repeatedRun = (timer, total) => ({ ...timer, running: true, total, left: total, endsAt: timer.endsAt + total, startedAt: timer.endsAt, repeat: false, remote: false })
+
+// When this device should next ring: an armed session's first end is silent, so it is the end of the second run.
+export const ringsAt = (timer) => (timer.repeat ? timer.endsAt + timer.total : timer.endsAt)
+
 // The time left in a parked focus session (ms), or null when nothing is parked.
 export const parkedLeft = (timer) => timer.parked?.left ?? null
 
